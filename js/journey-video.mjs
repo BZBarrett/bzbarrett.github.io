@@ -1,3 +1,4 @@
+import {journeyDisplayTitle} from './journey-titles.mjs';
 import {videoCaptionLayout,itineraryCaption} from './journey-video-caption.mjs';
 import {transportModes,normalizeTransportSpeeds} from './journey-transport.mjs';
 import {checkedPlaybackPlan,playbackFrame,playbackCameraPosition,PlaybackPainter,PLAYBACK_RATES,IMPORTANT_LABEL_SECONDS} from './journey-playback.mjs';
@@ -25,7 +26,7 @@ function timeLabel(seconds){const n=Math.ceil(seconds);return [Math.floor(n/3600
 function unwrap(coordinates){let previous=coordinates[0][0];return coordinates.map(p=>{previous=p[0]+360*Math.round((previous-p[0])/360);return [previous,p[1]];});}
 
 export function captureVideoSettings(map,playback,workspace){
-  const trips=workspace.trips.filter(j=>j.visible!==false).map(j=>({id:j.id,name:j.name,videoTitle:j.videoTitle,color:j.color,items:j.items.filter(i=>i.visible!==false)}));
+  const trips=workspace.trips.filter(j=>j.visible!==false).map(j=>({id:j.id,name:j.name,videoTitle:journeyDisplayTitle(j),color:j.color,items:j.items.filter(i=>i.visible!==false)}));
   const transportSpeeds=normalizeTransportSpeeds(workspace.transportSpeeds),plan=checkedPlaybackPlan(trips,transportSpeeds);
   if(!plan.segments.length)throw new Error('Select at least one journey with a visible route to export.');
   const labels=new Map(trips.map(trip=>[trip.id,new Map(trip.items.filter(item=>item.kind==='segment').map(item=>[item.id,itineraryCaption(item)]))]));

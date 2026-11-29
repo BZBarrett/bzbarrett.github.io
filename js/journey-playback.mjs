@@ -1,3 +1,4 @@
+import {journeyDisplayTitle} from './journey-titles.mjs';
 import {DEFAULT_VEHICLE_ICON,resolveVehicleIcon,loadVehicleIcon} from './journey-vehicles.mjs';
 import {transportNames as modeNames,normalizeTransportSpeeds,DEFAULT_TRANSPORT_SPEEDS} from './journey-transport.mjs';
 import {arrivalCount,routeArrivals} from './journey-arrivals.mjs';
@@ -73,7 +74,7 @@ export function checkedPlaybackPlan(journeys,speedSettings){
     const date=items.find(i=>Number.isFinite(i.date))?.date??namedDate(journey.name);return {journey,index,date,plan:playbackPlan([...items.map(i=>i.item),...journey.items.filter(i=>i.kind==='point')],speedSettings)};
   }).filter(j=>j.plan.segments.length).sort((a,b)=>(a.date-b.date)||a.index-b.index);
   let total=0;const segments=[],queue=[],points=[],arrivals=[];
-  ordered.forEach(({journey,plan},journeyIndex)=>{arrivals.push(...plan.arrivals.map(point=>({...point,elapsed:point.elapsed+total,tripId:journey.id,color:journey.color})));points.push(...plan.points.map(point=>({...point,elapsed:point.elapsed+total,tripId:journey.id,color:journey.color})));queue.push({id:journey.id,name:journey.name,color:journey.color,offset:total,duration:plan.total});for(const [index,segment]of plan.segments.entries())segments.push({...segment,offset:segment.offset+total,tripId:journey.id,tripName:journey.name,tripVideoTitle:journey.videoTitle?.trim()||journey.name,color:journey.color,journeyIndex,segmentIndex:index,segmentCount:plan.segments.length});total+=plan.total;});
+  ordered.forEach(({journey,plan},journeyIndex)=>{const tripVideoTitle=journeyDisplayTitle(journey);arrivals.push(...plan.arrivals.map(point=>({...point,elapsed:point.elapsed+total,tripId:journey.id,color:journey.color})));points.push(...plan.points.map(point=>({...point,elapsed:point.elapsed+total,tripId:journey.id,color:journey.color})));queue.push({id:journey.id,name:journey.name,color:journey.color,offset:total,duration:plan.total});for(const [index,segment]of plan.segments.entries())segments.push({...segment,offset:segment.offset+total,tripId:journey.id,tripName:journey.name,tripVideoTitle,color:journey.color,journeyIndex,segmentIndex:index,segmentCount:plan.segments.length});total+=plan.total;});
   return {segments,total,journeys:queue,points,arrivals,importantPoints:points.filter(point=>point.important)};
 }
 

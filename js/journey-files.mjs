@@ -1,4 +1,5 @@
 import {isTransportMode} from './journey-transport.mjs';
+import {journeySourceFilename} from './journey-titles.mjs';
 import {uid,validCoordinate,validateTimes,importKML,exportJourneysKML,downloadFile,safeFilename} from './journey-kml.mjs';
 const LIMIT=10*1024*1024,UNPACK_LIMIT=50*1024*1024;
 let zipLibrary;
@@ -89,6 +90,7 @@ export async function importJourneyFile(file,{budget}={}){
   }else if(['geojson','json'].includes(ext))result=importGeoJSON(await file.text(),name);
   else if(ext==='kml')result=importKML(await file.text(),name);
   else throw new Error('Choose a KML, KMZ or GeoJSON file.');
+  result.trip.sourceFilename=file.name.split(/[\\/]/).at(-1);
   // Keep source styles, folder structure, icons and unsupported properties recoverable.
   // Imported, previously archived Studio files already carry this information.
   if(!result.trip.items.some(i=>i.extra?.sourceArchive||i.extra?._sourceArchive)){
@@ -130,4 +132,4 @@ export async function journeyArchive(trips,format){
 }
 export async function downloadJourneys(trips,format,title){const blob=await journeyFile(trips,format,title);downloadFile(blob,safeFilename(title||trips[0].name)+'.'+format);}
 
-export function subsetTrip(trip,items){return {...trip,items:items.length===trip.items.length?items:items.map(item=>{const extra={...item.extra};delete extra._sourceArchive;delete extra.sourceArchive;return {...item,extra};})};}
+export function subsetTrip(trip,items){const sourceFilename=journeySourceFilename(trip);return {...trip,...(sourceFilename?{sourceFilename}:{}),items:items.length===trip.items.length?items:items.map(item=>{const extra={...item.extra};delete extra._sourceArchive;delete extra.sourceArchive;return {...item,extra};})};}

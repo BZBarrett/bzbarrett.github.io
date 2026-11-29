@@ -162,3 +162,9 @@ Object.assign(zh,{
  'No local folder is connected. Choose a folder to sync your journeys and keep KML backups in its hidden .wanderlust folder.':'尚未连接本地文件夹。请选择文件夹，同步行程并在其中的隐藏 .wanderlust 文件夹内保存 KML 备份。',
  'Black':'黑色','White':'白色','Blue':'蓝色','Red':'红色','Gray':'灰色','Silver':'银色','Green':'绿色','Orange':'橙色','Bronze':'古铜色','Sand':'沙色','Beige':'米色','Dark Blue':'深蓝色','Dark Gray':'深灰色','Dark Red':'深红色','Light Blue':'浅蓝色','Olive Green':'橄榄绿','Pearl White':'珍珠白','Mudbath':'泥浴棕','Shock':'荧光黄绿','Navy Blue / Creme Light':'海军蓝 / 奶油白','Deep Blue / Silver':'深蓝 / 银色'
 });
+
+Object.assign(zh,{'Use current map view':'使用当前地图视野','Uses the current map view. A different aspect ratio may include more surrounding area.':'沿用当前地图视野；导出画幅比例不同时，可能显示更多周边区域。'});
+
+Object.assign(zh,{'Map scale (%)':'地图缩放百分比'});
+
+Object.assign(zh,{'Video title (defaults to file or journey name)':'视频标题（留空时使用文件名或行程名）'});

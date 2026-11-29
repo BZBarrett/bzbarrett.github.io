@@ -486,3 +486,8 @@ html[lang=zh-CN] .studio-brand .brand-wordmark { font-family:'Journey Brand','Pi
 .vehicle-option > span { font-size:.8rem;color:#64705e; }
 #folder-setup-location { overflow-wrap:anywhere; }
 @media(max-width:600px) { .vehicle-grid { grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem; }.vehicle-option { padding:.6rem; }.vehicle-option img { height:70px; } }
+
+.map-scale-row { display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-top:.6rem; }
+.studio .map-composition .map-scale-row label { margin:0; }
+.map-scale-input { display:flex;align-items:center;gap:.35rem;color:#5d6f54;font-size:.875rem; }
+.studio .map-scale-input input { width:6rem;min-height:36px;padding:.3rem .4rem;text-align:right;font-size:.875rem; }

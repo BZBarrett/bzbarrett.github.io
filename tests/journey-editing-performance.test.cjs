@@ -93,3 +93,29 @@ test('paced title typing and Chinese composition save once without resetting pla
   assert.deepEqual(errors,[]);
  }finally{await context.close();}
 });
+
+test('map posters and side lists share video titles and retain filename fallbacks when archived routes are hidden',async()=>{
+ const data=fixture(1),route={id:'route',kind:'segment',mode:'car',name:'Seattle, Washington, USA → Portland, Oregon, USA',coordinates:[[-122.33,47.61],[-122.68,45.52]]};
+ const title='海岸故事 & Friends — '+Array.from({length:12},(_,i)=>'Chapter '+(i+1)).join(' · ');
+ data.trips[0].videoTitle=title;data.trips[0].sourceFilename='unseen.kml';
+ data.trips[1]={id:'b',name:'Document name',videoTitle:'   ',color:'#3377cc',items:[{id:'archived',kind:'point',name:'Hidden source',visible:false,coordinates:[-122,46],extra:{_sourceArchive:{filename:'old/folder/Original road.kml.zip'}}},{...route,id:'legacy-route'}]};
+ data.trips.push({id:'c',name:'Renamed imported journey',sourceFilename:'Railway.kmz',color:'#cc7733',items:[{...route,id:'new-route'}]},{id:'d',name:'Handmade journey',color:'#7733cc',items:[{...route,id:'manual-route'}]});
+ const {context,page,errors}=await setup(true,data);try{
+  await page.evaluate(()=>{window.__posterText=[];const text=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(value,...args){if(this.canvas.id==='map-print-canvas'||this.canvas.width===4800)__posterText.push({value,width:this.canvas.width});return text.call(this,value,...args);};});
+  await page.locator('#open-map-export').click();await page.waitForFunction(()=>!document.querySelector('#download-map-png').disabled);
+  assert.equal(await page.locator('#map-print-title').inputValue(),title);
+  const expected=[title,'Original road.kml','Railway.kmz','Handmade journey'],painted=await page.evaluate(()=>__posterText.map(t=>t.value));
+  for(const name of expected)assert.ok(painted.includes(name),'map legend: '+name);
+  const result=await page.evaluate(async()=>{
+   const {captureVideoSettings}=await import('/js/journey-video.mjs'),{routeListPlan}=await import('/js/journey-route-list.mjs'),{subsetTrip}=await import('/js/journey-files.mjs'),{exportJourneysKML}=await import('/js/journey-kml.mjs');
+   const data=JSON.parse(localStorage.getItem('wanderlust-studio-v1')),snapshot=captureVideoSettings(player.map,player,data),trips=data.trips.map(t=>subsetTrip(t,t.items.filter(i=>i.visible!==false))),rows=routeListPlan(trips,{routeList:'right'},{w:672,h:2420}).rows;
+   return {video:snapshot.plan.segments.map(s=>s.tripVideoTitle),itineraries:snapshot.plan.segments.map(s=>s.itineraryLabel),headings:rows.filter(r=>r.kind==='journey').map(r=>r.name),routes:rows.filter(r=>r.kind==='segment').map(r=>r.name),partialArchive:trips[1].items.some(i=>i.extra?._sourceArchive),xmlNames:[...new DOMParser().parseFromString(exportJourneysKML(trips),'application/xml').querySelectorAll('name')].map(n=>n.textContent),names:data.trips.map(t=>t.name)};
+  });
+  assert.deepEqual(result.video,expected);assert.deepEqual(result.headings,expected);assert.deepEqual(result.routes,result.itineraries);assert.equal(result.routes[1],'Seattle → Portland');assert.equal(result.partialArchive,false);assert.deepEqual(result.names,data.trips.map(t=>t.name));assert.ok(result.xmlNames.includes('Document name'));assert.ok(result.xmlNames.includes(route.name));
+  await page.locator('#map-print-route-list').selectOption('right');await page.waitForFunction(()=>!document.querySelector('#download-map-png').disabled&&JSON.parse(document.querySelector('#map-print-canvas').dataset.routeList||'null')?.side==='right');
+  await page.evaluate(()=>{__posterText=[];});const downloading=page.waitForEvent('download');await page.locator('#download-map-png').click();await downloading;
+  const exported=await page.evaluate(()=>__posterText.filter(t=>t.width===4800).map(t=>t.value));assert.ok(exported.includes(title));assert.ok(exported.includes('Original road.kml'));assert.ok(exported.includes('Railway.kmz'));assert.ok(exported.includes('Seattle → Portland'));
+  await page.locator('[data-close=map-export-dialog]').last().click();await page.locator('[data-journey-select=b]').click();await page.locator('#open-map-export').click();assert.equal(await page.locator('#map-print-title').inputValue(),'Original road.kml');
+  assert.deepEqual(errors,[]);
+ }finally{await context.close();}
+});

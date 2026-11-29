@@ -1,3 +1,5 @@
+import {journeyDisplayTitle} from './journey-titles.mjs';
+import {itineraryCaption} from './journey-video-caption.mjs';
 import {dateLabel} from './journey-dates.mjs';
 import {routeDistance,distanceLabel} from './journey-routes.mjs';
 
@@ -15,7 +17,7 @@ function wrap(ctx,value,width,font){
 export function routeListPlan(trips,options,panel){
   if(!panel)return null;
   const zh=options.language==='zh',modes=zh?{car:'汽车',train:'火车',plane:'飞机',walk:'步行',transit:'公共交通'}:{car:'Car',train:'Train',plane:'Plane',walk:'Walk',transit:'Public'};
-  const groups=trips.map(trip=>({id:trip.id,name:trip.name,color:trip.color||'#31765c',segments:trip.items.filter(i=>i.kind==='segment').map((item,index)=>({id:item.id,number:index+1,name:item.name,mode:item.mode,meta:[modes[item.mode]||modes.car,item.mode==='car'?item.vehicle:'',distanceLabel(routeDistance(item.coordinates),options.units||'imperial')].filter(Boolean).join(' · '),date:[item.start,item.end].filter(Boolean).map(dateLabel).join(' — ')}))}));
+  const groups=trips.map(trip=>({id:trip.id,name:journeyDisplayTitle(trip),color:trip.color||'#31765c',segments:trip.items.filter(i=>i.kind==='segment').map((item,index)=>({id:item.id,number:index+1,name:itineraryCaption(item),mode:item.mode,meta:[modes[item.mode]||modes.car,item.mode==='car'?item.vehicle:'',distanceLabel(routeDistance(item.coordinates),options.units||'imperial')].filter(Boolean).join(' · '),date:[item.start,item.end].filter(Boolean).map(dateLabel).join(' — ')}))}));
   const ctx=document.createElement('canvas').getContext('2d'),font=(size,bold=false)=>`${bold?'bold ':''}${size}px Arial, "PingFang SC", sans-serif`,total=groups.reduce((n,g)=>n+g.segments.length,0),pad=24,top=110,bottom=panel.h-26;
   for(const columns of [1,2])for(let size=30;size>=18;size-=2){
     const gap=24,colWidth=(panel.w-pad*2-gap*(columns-1))/columns,rows=[];let column=0,y=top,failed=false;

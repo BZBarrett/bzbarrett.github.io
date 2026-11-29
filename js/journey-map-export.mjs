@@ -1,3 +1,4 @@
+import {journeyDisplayTitle} from './journey-titles.mjs';
 import {routeListPlan,paintRouteList} from './journey-route-list.mjs';
 import {setupInsets,insetBox} from './journey-insets.mjs';
 import {downloadJourneys,subsetTrip} from './journey-files.mjs';
@@ -25,9 +26,9 @@ function boundsFor(items) {
   return [[west-.03,Math.max(-85,south-.03)],[east+.03,Math.min(85,north+.03)]];
 }
 export function cameraOf(map){
-  if(map.map)return {center:map.map.getCenter().toArray(),zoom:map.map.getZoom(),bearing:map.map.getBearing(),pitch:map.map.getPitch(),bounds:map.map.getBounds().toArray(),height:map.map.getContainer().clientHeight};
+  if(map.map)return {center:map.map.getCenter().toArray(),zoom:map.map.getZoom(),bearing:map.map.getBearing(),pitch:map.map.getPitch(),bounds:map.map.getBounds().toArray(),width:map.map.getContainer().clientWidth,height:map.map.getContainer().clientHeight,padding:map.map.getPadding()};
   const s=map.sketch;if(!s?.center)return null;
-  return {center:fromMercator(s.center),zoom:Math.log2(s.scale/512),bearing:0,pitch:0,height:s.h,bounds:[fromMercator([s.center[0]-s.origin[0]/s.scale,s.center[1]+(s.h-s.origin[1])/s.scale]),fromMercator([s.center[0]+(s.w-s.origin[0])/s.scale,s.center[1]-s.origin[1]/s.scale])]};
+  return {center:fromMercator(s.center),zoom:Math.log2(s.scale/512),bearing:0,pitch:0,width:s.w,height:s.h,origin:[...s.origin],bounds:[fromMercator([s.center[0]-s.origin[0]/s.scale,s.center[1]+(s.h-s.origin[1])/s.scale]),fromMercator([s.center[0]+(s.w-s.origin[0])/s.scale,s.center[1]-s.origin[1]/s.scale])]};
 }
 export function cleanStyle(map) {
   const style=structuredClone(map.map.getStyle());
@@ -46,7 +47,7 @@ export function routeLayers(map,data,parks,showParks) {
 function text(ctx,value,x,y,size,color,{align='left',font='Arial',maxWidth}={}) {
   ctx.fillStyle=color;ctx.textAlign=align;ctx.font=`${size}px ${font}, "PingFang SC", sans-serif`;
   if(maxWidth)while(ctx.measureText(value).width>maxWidth&&size>17){size-=2;ctx.font=`${size}px ${font}, "PingFang SC", sans-serif`;}
-  ctx.fillText(value,x,y);
+  if(maxWidth)ctx.fillText(value,x,y,maxWidth);else ctx.fillText(value,x,y);
 }
 function printGeometry(trips,options) {
   const layout=posterLayout(options.orientation),W=layout.width,H=layout.height,poster=options.format!=='map',side=['left','right'].includes(options.routeList)?options.routeList:null;
@@ -63,7 +64,7 @@ function paintMapPoster(canvas,trips,bitmap,options,overview) {
     if(poster){
       ctx.strokeStyle=skin.muted+'66';ctx.lineWidth=2;ctx.strokeRect(40,40,W-80,H-80);
       text(ctx,zh?'玩嘚儿了~  /  沿途的故事':'W A N D E R L U S T   /   THE JOURNEY COLLECTION',W/2,135,25,skin.accent,{align:'center'});
-      text(ctx,String(title).slice(0,80),W/2,260,88,skin.ink,{align:'center',font:template==='atlas'?'Arial':'Georgia',maxWidth:W-230});
+      text(ctx,String(title),W/2,260,88,skin.ink,{align:'center',font:template==='atlas'?'Arial':'Georgia',maxWidth:W-230});
       const items=selectedItems(trips),segments=items.filter(i=>i.kind==='segment').length,pins=items.length-segments;
       text(ctx,zh?`${trips.length} 个行程 · ${segments} 段路线 · ${pins} 个地点`:`${trips.length} journeys · ${segments} route segments · ${pins} saved places`,W/2,332,26,skin.muted,{align:'center'});
     }
@@ -74,7 +75,7 @@ function paintMapPoster(canvas,trips,bitmap,options,overview) {
     if(poster){
       ctx.strokeStyle=skin.muted+'66';ctx.lineWidth=2;ctx.strokeRect(box.x,box.y,box.w,box.h);
       const columns=layout.landscape?3:2,colWidth=(W-220)/columns,top=box.y+box.h+75;
-      if(!panel)trips.forEach((trip,index)=>{const x=110+(index%columns)*colWidth,y=top+Math.floor(index/columns)*62;ctx.strokeStyle=trip.color||'#31765c';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(x,y-8);ctx.lineTo(x+44,y-8);ctx.stroke();text(ctx,trip.name,x+58,y,25,skin.ink,{maxWidth:colWidth-80});});
+      if(!panel)trips.forEach((trip,index)=>{const x=110+(index%columns)*colWidth,y=top+Math.floor(index/columns)*62;ctx.strokeStyle=trip.color||'#31765c';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(x,y-8);ctx.lineTo(x+44,y-8);ctx.stroke();text(ctx,journeyDisplayTitle(trip),x+58,y,25,skin.ink,{maxWidth:colWidth-80});});
       text(ctx,zh?'每一条路线，都是一个故事。':'Every route holds a story.',W/2,H-115,27,skin.accent,{font:'Georgia',align:'center'});
     }
     paintRouteList(ctx,panel,sidebarPlan,skin);canvas.dataset.routeList=JSON.stringify(panel?{side:options.routeList,columns:sidebarPlan.columns,segments:sidebarPlan.total,items:sidebarPlan.rows.filter(r=>r.kind==='segment').map(r=>({id:r.id,tripId:r.tripId}))}:null);
@@ -100,13 +101,21 @@ class MapPrintRenderer {
         this.native=new window.maplibregl.Map({container:this.host,style:cleanStyle(this.main),center:camera.center,zoom:camera.zoom,bearing:camera.bearing,pitch:camera.pitch,pixelRatio:this.ratio,preserveDrawingBuffer:true,interactive:false,attributionControl:false,maplibreLogo:false,fadeDuration:0,maxCanvasSize:[8192,8192]});
         await this.wait('load',signal);signal?.throwIfAborted();
         routeLayers(this.native,featuresFor(this.trips,this.options.places),parks.parks,this.options.showParks);this.native.setProjection({type:!this.options.inset&&this.main.view==='globe'?'globe':'mercator'});
-        const {box}=this.geometry,bounds=this.options.extent==='current'?camera.bounds:boundsFor(selectedItems(this.trips).filter(item=>item.kind==='segment'||this.options.places));
-        if(this.options.inset){const i=this.options.inset;this.native.jumpTo({center:[i.lon,i.lat],zoom:i.zoom,bearing:0,pitch:0,padding:0});}else if(this.main.view==='globe') {
-          const center=this.options.extent==='current'?camera.center:[(bounds[0][0]+bounds[1][0])/2,Math.max(-25,Math.min(25,(bounds[0][1]+bounds[1][1])/2))];
-          const zoom=this.options.extent==='current'?camera.zoom+Math.log2(box.h/camera.height):Math.log2(Math.min(box.w,box.h)*.9*Math.PI*Math.cos(center[1]*Math.PI/180)/512);
+        const {box}=this.geometry,bounds=boundsFor(selectedItems(this.trips).filter(item=>item.kind==='segment'||this.options.places));
+        const current=!this.options.inset&&this.options.extent==='current';
+        if(this.options.inset){const i=this.options.inset;this.native.jumpTo({center:[i.lon,i.lat],zoom:i.zoom,bearing:0,pitch:0,padding:0});}
+        else if(current){
+          // Fit the source viewport into the print frame without the route-fit
+          // padding or zoom cap. Preserve the source orientation and center.
+          const scale=Math.min(box.w/camera.width,box.h/camera.height);
+          const padding=Object.fromEntries(Object.entries(camera.padding||{top:0,bottom:0,left:0,right:0}).map(([key,value])=>[key,value*scale]));
+          this.native.jumpTo({center:camera.center,zoom:camera.zoom+Math.log2(scale),bearing:camera.bearing,pitch:camera.pitch,padding});
+        }else if(this.main.view==='globe'){
+          const center=[(bounds[0][0]+bounds[1][0])/2,Math.max(-25,Math.min(25,(bounds[0][1]+bounds[1][1])/2))];
+          const zoom=Math.log2(Math.min(box.w,box.h)*.9*Math.PI*Math.cos(center[1]*Math.PI/180)/512);
           this.native.jumpTo({center,zoom,pitch:0,padding:0});
         }else this.native.fitBounds(bounds,{padding:75,duration:0,maxZoom:14,pitch:camera.pitch,bearing:camera.bearing});
-        this.base={center:this.native.getCenter().toArray(),zoom:this.native.getZoom(),pitch:this.native.getPitch(),bearing:this.native.getBearing()};this.apply();
+        this.base={center:this.native.getCenter().toArray(),zoom:this.native.getZoom(),pitch:this.native.getPitch(),bearing:this.native.getBearing(),padding:current?this.native.getPadding():{top:0,bottom:0,left:0,right:0}};this.apply();
         await this.wait('idle',signal);signal?.throwIfAborted();this.native.on('render',()=>this.emit());this.emit();return;
       }catch(error){signal?.throwIfAborted();this.native?.remove();this.native=null;this.host.replaceChildren();}
     }
@@ -116,6 +125,11 @@ class MapPrintRenderer {
     const route={lines:items.filter(i=>i.kind==='segment').map(i=>({points:unwrap(i.coordinates),color:i._color,mode:i.mode})),stops:o.places?items.filter(i=>i.kind==='point').map(i=>({name:'',point:i.coordinates,color:i._color})):[],bounds:o.extent==='current'&&this.camera?this.camera.bounds:boundsFor(items.filter(i=>i.kind==='segment'||o.places))};
     this.sketch=new RouteSketch(canvas,route,()=>({top:75,bottom:75,left:75,right:75}),()=>{},()=>{});this.sketch.theme=this.main.theme;this.sketch.setContext(data);this.sketch.parkMarkers=parks.parks.map(park=>({point:mercator(park.coordinates)}));this.sketch.showNationalParks=o.showParks;
     if(o.inset){this.sketch.center=mercator([o.inset.lon,o.inset.lat]);this.sketch.scale=512*2**o.inset.zoom;this.sketch.origin=[this.sketch.w/2,this.sketch.h/2];}
+    else if(o.extent==='current'&&this.camera){
+      const camera=this.camera,scale=Math.min(this.sketch.w/camera.width,this.sketch.h/camera.height),origin=camera.origin||[camera.width/2,camera.height/2];
+      this.sketch.center=mercator(camera.center);this.sketch.scale=512*2**camera.zoom*scale;
+      this.sketch.origin=[(this.sketch.w-camera.width*scale)/2+origin[0]*scale,(this.sketch.h-camera.height*scale)/2+origin[1]*scale];this.sketch.free=true;
+    }
     this.base={scale:this.sketch.scale,origin:[...this.sketch.origin]};cancelAnimationFrame(this.sketch.frame);this.sketch.frame=0;this.setRatio(.5);this.apply();this.emit();
   }
   wait(event,signal) {
@@ -131,7 +145,7 @@ class MapPrintRenderer {
   flush(){cancelAnimationFrame(this.frame);this.frame=0;this.apply();}
   apply(){
     if(this.disposed||!this.base)return;const {zoom,x,y}=this.value,{box}=this.geometry,dx=box.w*x/100,dy=box.h*y/100;
-    if(this.native)this.native.jumpTo({...this.base,zoom:this.base.zoom+Math.log2(zoom),padding:{left:Math.max(0,2*dx),right:Math.max(0,-2*dx),top:Math.max(0,2*dy),bottom:Math.max(0,-2*dy)}});
+    if(this.native){const p=this.base.padding||{left:0,right:0,top:0,bottom:0};this.native.jumpTo({...this.base,zoom:this.base.zoom+Math.log2(zoom),padding:{left:p.left+Math.max(0,2*dx),right:p.right+Math.max(0,-2*dx),top:p.top+Math.max(0,2*dy),bottom:p.bottom+Math.max(0,-2*dy)}});}
     else if(this.sketch){this.sketch.scale=this.base.scale*zoom;this.sketch.origin=[this.base.origin[0]+dx,this.base.origin[1]+dy];this.sketch.draw();}
     this.appliedValue={...this.value};
   }
@@ -160,7 +174,7 @@ export function setupMapExport({map,playback,getWorkspace,getTrip}) {
   const insets=setupInsets({getCamera:()=>cameraOf(map)||{center:[-98,38],zoom:3},onChange:spec=>renderer?.setInset(spec),onStructure:()=>queue()});insets.bindPreview(el('map-print-viewport'),el('map-print-canvas'),()=>renderer);
   const options=()=>({map,insets:structuredClone(insets.specs),title:el('map-print-title').value,orientation,format:el('map-print-format').value,template,extent:el('map-print-extent').value,places:el('map-print-places').checked,showParks:el('map-print-parks').checked,language:getWorkspace().language,units:getWorkspace().units,routeList:el('map-print-route-list').value,composition:{...composition.value}});
   const busy=value=>{for(const id of ['download-map-jpg','download-map-png','download-map-kml'])el(id).disabled=value||!trips().length;};
-  function refresh(){const size=orientation==='portrait'?'4800 × 6000':'6000 × 4800';el('map-print-size').textContent=size+' JPG / PNG';el('map-print-summary').textContent=t('{count} journeys selected. KML includes routes and saved places.',{count:trips().length});composition.refresh();}
+  function refresh(){const size=orientation==='portrait'?'4800 × 6000':'6000 × 4800';el('map-print-size').textContent=size+' JPG / PNG';el('map-print-summary').textContent=t('{count} journeys selected. KML includes routes and saved places.',{count:trips().length});composition.refresh();el('map-print-extent-note').hidden=el('map-print-extent').value!=='current';}
   async function paint(){
     if(!el('map-export-dialog').open||exporting)return;const token=++generation;request?.abort();request=new AbortController();busy(true);refresh();
     if(!trips().length){el('map-print-status').textContent=t('No journeys are checked. Choose another export selection or check a journey on the map.');el('map-print-canvas').getContext('2d').clearRect(0,0,el('map-print-canvas').width,el('map-print-canvas').height);return;}
@@ -172,9 +186,11 @@ export function setupMapExport({map,playback,getWorkspace,getTrip}) {
   }
   function queue(){clearTimeout(timer);request?.abort();generation++;renderer?.dispose();renderer=null;busy(true);timer=setTimeout(paint,120);}
 
-  el('open-map-export').addEventListener('click',()=>{playback.pause();el('map-print-title').value=getTrip().name;el('map-print-parks').checked=getWorkspace().showNationalParks;el('map-print-scope').value='visible';insets.refresh();el('map-export-dialog').showModal();paint().then(()=>preview.fit());});
+  el('open-map-export').addEventListener('click',()=>{playback.pause();el('map-print-title').value=journeyDisplayTitle(getTrip());el('map-print-parks').checked=getWorkspace().showNationalParks;el('map-print-scope').value='visible';insets.refresh();el('map-export-dialog').showModal();paint().then(()=>preview.fit());});
   el('map-export-dialog').addEventListener('close',()=>{clearTimeout(timer);request?.abort();generation++;renderer?.dispose();renderer=null;});
-  for(const id of ['map-print-title','map-print-scope','map-print-extent','map-print-format','map-print-places','map-print-parks','map-print-route-list'])el(id).addEventListener(id==='map-print-title'?'input':'change',queue);
+  for(const id of ['map-print-title','map-print-scope','map-print-format','map-print-places','map-print-parks','map-print-route-list'])el(id).addEventListener(id==='map-print-title'?'input':'change',queue);
+  el('map-print-extent').addEventListener('change',()=>{if(exporting)return;composition.reset();queue();});
+  el('map-print-current-view').addEventListener('click',()=>{if(exporting)return;el('map-print-extent').value='current';composition.reset();queue();});
   for(const button of document.querySelectorAll('[data-map-template]'))button.addEventListener('click',()=>{template=button.dataset.mapTemplate;for(const b of document.querySelectorAll('[data-map-template]'))b.setAttribute('aria-pressed',String(b===button));queue();});
   for(const button of document.querySelectorAll('[data-map-orientation]'))button.addEventListener('click',()=>{orientation=button.dataset.mapOrientation;for(const b of document.querySelectorAll('[data-map-orientation]'))b.setAttribute('aria-pressed',String(b===button));preview.fit();queue();});
   for(const button of document.querySelectorAll('[data-map-interaction]'))button.addEventListener('click',()=>{composition.setMode(button.dataset.mapInteraction);preview.fit();});
