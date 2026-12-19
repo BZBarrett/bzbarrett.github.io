@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#104c52">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Miami &amp; Key West · Wanderlust</title>
+  <meta name="description" content="迈阿密 4 天，基韦斯特与佛罗里达群岛 2–3 天。自驾旅行地图、海滩、国家公园与海岛活动。">
+  <meta property="og:title" content="Miami &amp; Key West · Wanderlust">
+  <meta property="og:image" content="https://bzbarrett.github.io/images/miami-trip/miami.webp">
+  <meta property="og:description" content="A South Florida road trip · 迈阿密与基韦斯特的 6–7 天自驾旅行指南">
+  <link rel="preload" href="images/miami-trip/miami.webp" as="image">
+  <link rel="preload" href="fonts/miami-trip/dm-serif-display-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="images/miami-trip/sun.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="js/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/miami-trip.css">
+  <script defer src="js/miami-photos.js"></script>
+  <script defer src="js/miami-places.js"></script>
+  <script defer src="js/miami-trip.js"></script>
+</head>
+<body>
+  <a class="skip" href="#plan" data-zh="跳到旅行计划" data-en="Skip to the plan">跳到旅行计划</a>
+  <header class="cover" id="top">
+    <div class="panorama" aria-hidden="true"><img id="scenery" fetchpriority="high" src="images/miami-trip/miami.webp" alt=""></div>
+    <div class="wrap hero-content">
+      <div class="mast">
+        <a class="brand" href="index.html#wanderlust" lang="en"><img src="images/miami-trip/sun.svg" alt="" width="44" height="44">Wanderlust</a>
+        <div class="utility">
+          <button type="button" id="language"><i data-icon="globe"></i><span>EN</span></button>
+          <button type="button" id="show-saved"><i data-icon="heart"></i><span data-zh="我的收藏" data-en="Saved">我的收藏</span><b id="saved-count">0</b></button>
+        </div>
+      </div>
+      <div class="hero-copy">
+        <div class="kicker" lang="en"><span></span> South Florida Road Trip</div>
+        <h1 lang="en">Miami <em>&amp;</em> <span>Key West</span></h1>
+        <div class="facts">
+          <span><i data-icon="calendar"></i><span data-en="6–7 days" data-zh="6–7 天">6–7 天</span></span>
+          <span><i data-icon="car"></i><span data-en="Self-drive" data-zh="自驾旅行">自驾旅行</span></span>
+          <span><i data-icon="park"></i><span data-en="3 national parks" data-zh="3 座国家公园">3 座国家公园</span></span>
+        </div>
+      </div>
+      <div class="gallery">
+        <div id="slide-links"></div>
+        <div class="gallery-controls">
+          <span class="caption" aria-live="polite"><i data-icon="pin"></i><span id="location" lang="en">Miami Beach</span></span>
+          <button type="button" class="circle" id="prev"><i data-icon="prev"></i></button>
+          <button type="button" class="circle" id="next"><i data-icon="next"></i></button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <nav id="plan" class="trip-nav">
+    <div class="wrap bar">
+      <a href="#miami" class="region" data-region="miami" aria-current="page"><i data-icon="palm"></i>Miami <small data-zh="4 天" data-en="4 days">4 天</small></a>
+      <a href="#key-west" class="region" data-region="key-west"><i data-icon="sail"></i>Key West <small data-zh="2–3 天" data-en="2–3 days">2–3 天</small></a>
+      <button class="map-button" type="button" id="show-map"><i data-icon="map"></i><span data-zh="查看地图" data-en="View map">查看地图</span></button>
+    </div>
+  </nav>
+  <main class="wrap" id="days">
+    <noscript>请开启 JavaScript 查看每日景点与地图。 Enable JavaScript for the daily guide and map.</noscript>
+  </main>
+  <footer class="wrap">
+    <span lang="en">Wanderlust <span>·</span> Bing Zhou</span>
+    <button type="button" id="credits" data-zh="图片来源" data-en="Photo credits">图片来源</button>
+    <a href="#top" data-zh="回到顶部" data-en="Back to top">回到顶部</a>
+  </footer>
+  <dialog id="collection" aria-labelledby="collection-title"></dialog>
+  <dialog id="atlas" aria-labelledby="atlas-title">
+    <div class="dialog-head">
+      <h2 id="atlas-title" data-zh="旅行地图" data-en="Trip map">旅行地图</h2>
+      <button type="button" class="close" data-close><i data-icon="close"></i></button>
+    </div>
+    <div id="map-days"></div>
+    <div class="atlas-body">
+      <div class="map-area">
+        <div id="map"></div>
+        <button class="circle" id="fit"><i data-icon="fit"></i></button>
+        <p id="map-error" role="status" hidden></p>
+      </div>
+      <div id="map-places"></div>
+    </div>
+  </dialog>
+  <dialog id="place" aria-labelledby="place-title"></dialog>
+  <div id="notice" class="toast" role="status"></div>
+</body>
+</html>
