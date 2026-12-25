@@ -85,6 +85,65 @@ test("Default menus split smaller tables between food groups and add shared plat
   }
 });
 
+test("Locks and single swaps keep the rest of the table, preference and portions intact", () => {
+  for (const cuisine of ["中餐", "西餐"]) {
+    for (const preference of preferences) {
+      for (let people = 1; people <= 6; people++) {
+        const table = dishPlanner.plan(people, cuisine, preference);
+        const locked = new Set(table.map(d => d.id));
+        assert.deepEqual(dishPlanner.shuffle(table, locked), table);
+        for (const item of table) {
+          const before = table.map(x => x.id);
+          const options = dishPlanner.alternatives(table, item);
+          locked.delete(item.id);
+          const one = dishPlanner.shuffle(table, locked, item.id);
+          assert.deepEqual(table.map(x => x.id), before);
+          const changed = one.filter((x, i) => x.id !== before[i]);
+          assert.equal(changed.length, options.length ? 1 : 0);
+          if (changed.length) assert.ok(options.includes(changed[0].id));
+          assert.deepEqual(dishPlanner.shuffle(table, new Set([item.id]), item.id), table);
+          for (const next of [one, dishPlanner.shuffle(table, locked)]) {
+            const ids = new Set(next.map(x => x.id));
+            assert.equal(ids.size, table.length);
+            for (const [i, x] of next.entries()) {
+              const old = table[i];
+              if (locked.has(old.id) || (next === one && old !== item)) assert.equal(x.id, old.id);
+              if (x.id !== old.id) assert.ok(!before.includes(x.id));
+              assert.equal(x.role, old.role);
+              assert.equal(x.serves, old.serves);
+              assert.ok(old.choices.includes(x.id));
+              const recipe = byId.get(x.id);
+              assert.equal(recipe.cuisine, cuisine);
+              if (preference === "quick") assert.ok(recipe.mins <= 30);
+              if (preference === "light") assert.ok(!["猪肉", "牛肉"].includes(recipe.cat));
+            }
+          }
+        }
+      }
+    }
+  }
+});
+
+test("Repeated shuffles keep a locked plate in place and respect other plates' ingredients", () => {
+  let table = dishPlanner.plan(6, "中餐", "balanced");
+  const pinned = table[2];
+  const locked = new Set([pinned.id]);
+  for (let i = 0; i < 40; i++) {
+    const next = dishPlanner.shuffle(table, locked);
+    assert.equal(next[2], pinned);
+    assert.notEqual(next[0].id, table[0].id);
+    const ids = new Set(next.map(x => x.id));
+    for (const [a, b] of [[35, 47], [48, 51], [31, 57], [10, 60], [21, 64]]) {
+      assert.ok(!(ids.has(a) && ids.has(b)));
+    }
+    table = next;
+  }
+  const quick = dishPlanner.plan(6, "西餐", "quick");
+  const soup = quick.at(-1);
+  assert.equal(dishPlanner.alternatives(quick, soup).length, 0);
+  assert.deepEqual(dishPlanner.shuffle(quick, new Set(), soup.id), quick);
+});
+
 test("Shopping combines quantities, rounds after summing and accounts for split eggs", () => {
   const items = [{id: 10, serves: 1}, {id: 59, serves: 1}, {id: 15, serves: 2}, {id: 62, serves: 2}];
   const list = dishPlanner.shopping(items, byId, true);

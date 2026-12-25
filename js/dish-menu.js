@@ -22,6 +22,9 @@
   let preference = "balanced";
   const key = "barrett.dish-menu.v1";
   const icons = {
+    lock: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
+    unlock: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0m-4 8v2"/>',
+    swap: '<path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4"/>',
     balanced: '<path d="M3 12h18a9 9 0 0 1-18 0Zm5 9h8M6 12a4 4 0 0 1 7-3m-1 3a5 5 0 0 1 7-4M9 4l1 2M15 3l-1 2"/>',
     light: '<path d="M20 3C14 7 5 3 5 13a6 6 0 0 0 6 6c9 0 10-10 9-16ZM3 21l12-11"/>',
     hearty: '<path d="M8 14C5 9 10 4 15 3a5 5 0 0 1 6 6c-1 5-6 10-11 7Zm0 0-3 3a2 2 0 1 0-2 3 2 2 0 1 0 4-1l3-3M12 8l3 3"/>',
@@ -59,6 +62,7 @@
   } catch { /* Keep working when storage is unavailable. */ }
 
   let category = "全部", view = "", currentId, portions, draft = [], guests;
+  const locked = new Set();
   const isPicked = id => selected.find(x => x.id === id);
   const img = id => `images/dish-menu/${id}.webp`;
   const time = m => (m >= 60 ? Math.floor(m / 60) + " 小时" : "") +
@@ -223,12 +227,57 @@ const rowsFor = items => dishPlanner.shopping(items, byId);
       </div>`;
   }
 
-  function showPlan() {
-    const last = draft.map(d => d.id).join();
-    for (let i = 0; i < 6; i++) {
-      draft = dishPlanner.plan(guests, cuisine, preference);
-      if (draft.map(d => d.id).join() !== last) break;
+  // Keep the cards mounted so a swap doesn't move focus or scroll the dialog.
+  function updateSuggestions(message = "") {
+    const cards = panel.querySelectorAll(".suggestion");
+    draft.forEach((item, i) => {
+      const card = cards[i];
+      const name = byId.get(item.id).name;
+      const preview = card.querySelector('[data-action="recipe"]');
+      const lock = card.querySelector('[data-action="lock"]');
+      const swap = card.querySelector('[data-action="swap"]');
+      if (preview.dataset.id !== String(item.id)) {
+        preview.dataset.id = lock.dataset.id = swap.dataset.id = item.id;
+        preview.querySelector("img").src = img(item.id);
+        preview.querySelector("b").textContent = name;
+      }
+      const pinned = locked.has(item.id);
+      const canSwap = dishPlanner.alternatives(draft, item).length > 0;
+      card.classList.toggle("locked", pinned);
+      lock.setAttribute("aria-pressed", pinned);
+      lock.title = (pinned ? "解锁" : "锁定") + name;
+      lock.setAttribute("aria-label", lock.title);
+      lock.innerHTML = icon(pinned ? "lock" : "unlock");
+      swap.disabled = pinned || !canSwap;
+      swap.title = pinned ? "解锁后可更换" : canSwap ? "只更换" + name : "当前偏好下暂无其他合适的菜";
+      swap.setAttribute("aria-label", swap.disabled ? name + "，" + swap.title : swap.title);
+      swap.querySelector("span").textContent = pinned ? "已锁定" : canSwap ? "换菜" : "暂无替换";
+    });
+    const allLocked = locked.size === draft.length;
+    panel.querySelector('[data-action="shuffle"]').disabled = allLocked;
+    panel.querySelector(".lock-count").textContent = locked.size ? `已锁 ${locked.size} 道` : "";
+    panel.querySelector(".plan-hint").textContent = message || (allLocked
+      ? "已锁定整桌，解锁后可换菜。"
+      : locked.size ? "换一桌会保留锁定的菜。调整人数或偏好会重新配餐。" : preferences[preference].hint);
+  }
+
+  function changeDishes(onlyId) {
+    const previous = draft;
+    draft = dishPlanner.shuffle(previous, locked, onlyId);
+    const changed = draft.filter((item, i) => item.id !== previous[i].id);
+    let message = "";
+    if (onlyId !== undefined && changed.length) {
+      message = `已将${byId.get(onlyId).name}换成${byId.get(changed[0].id).name}。`;
+    } else {
+      const kept = draft.length - locked.size - changed.length;
+      message = `已换 ${changed.length} 道` + (kept ? `，另有 ${kept} 道暂无合适替换。` : "。");
     }
+    updateSuggestions(message);
+  }
+
+  function showPlan() {
+    locked.clear();
+    draft = dishPlanner.plan(guests, cuisine, preference);
     const soups = guests >= 5 ? 1 : 0;
     const summary = `${draft.length - 1 - soups} 道菜${soups ? " · 1 汤" : ""} · 1 主食`;
     view = "plan";
@@ -236,22 +285,27 @@ const rowsFor = items => dishPlanner.shopping(items, byId);
     panel.innerHTML = `
       <div class="panel-head"><h2 id="panel-title">${cuisine}搭配</h2><span class="plan-count" role="status">${summary}</span>${close("配餐")}</div>
       <div class="panel-body">
-        <div class="plan-settings">${stepper("plan", guests)}<button class="plain" data-action="shuffle">${icon("refresh")}换一桌</button></div>
+        <div class="plan-settings">${stepper("plan", guests)}<span class="lock-count"></span><button class="plain" data-action="shuffle">${icon("refresh")}换一桌</button></div>
         <div class="preferences" role="group" aria-label="配餐偏好">
           ${Object.entries(preferences).map(([key, item]) => `
             <button data-action="preference" data-preference="${key}" aria-pressed="${preference === key}">
               ${icon(key)}${item.label}
             </button>`).join("")}
         </div>
-        <p class="plan-hint">${preferences[preference].hint}</p>
+        <p class="plan-hint" role="status"></p>
         <div class="suggestions">${draft.map(x => `
-          <button data-id="${x.id}" data-action="recipe">
-            <img src="${img(x.id)}" alt=""><span><small>${x.role} · ${x.serves} 人份</small><b>${byId.get(x.id).name}</b></span>
-          </button>`).join("")}
+          <article class="suggestion">
+            <button data-action="recipe">
+              <img alt=""><span><small>${x.role} · ${x.serves} 人份</small><b></b></span>
+            </button>
+            <button data-action="lock"></button>
+            <button data-action="swap">${icon("swap")}<span></span></button>
+          </article>`).join("")}
         </div>
         <p class="note"><b>份量怎么分</b>${guests === 6 ? "七道菜各做两人份，主食和汤各做六人份，全桌分享。" : guests > 2 ? "主食按人数准备，各道菜按标注的份量做，全桌分享。" : "每道菜都按用餐人数准备。"}选用后可以在「我的菜单」里调整份量。<a href="https://dg.cnsoc.org/article/04/J4-AsD_DR3OLQMnHG0-jZA.html" target="_blank" rel="noopener noreferrer">参考《中国居民膳食指南》↗</a></p>
       </div>
       <div class="panel-foot"><button class="primary" data-action="apply">${icon("check")}${selected.length ? "用这桌替换已选菜单" : "选用这桌菜单"}</button></div>`;
+    updateSuggestions();
     if (!panel.open) panel.showModal();
   }
 
@@ -378,10 +432,13 @@ function changeAmount(button) {
           panel.querySelector('[aria-pressed="true"]').focus({preventScroll: true});
         }
         break;
-      case "shuffle":
-        showPlan();
-        panel.querySelector('[data-action="shuffle"]').focus({preventScroll: true});
+      case "lock":
+        if (locked.has(id)) locked.delete(id);
+        else locked.add(id);
+        updateSuggestions();
         break;
+      case "swap": changeDishes(id); break;
+      case "shuffle": changeDishes(); break;
       case "apply":
         people = guests;
         updateMenu(draft.map(({id, serves}) => ({id, serves})));

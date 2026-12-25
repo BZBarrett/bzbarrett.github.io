@@ -138,6 +138,7 @@ dialog[open] {display: flex; flex-direction: column; animation: appear .18s ease
 .round {background: var(--paper); color: #635344}
 .panel-head h2 {font-size: 26px}
 .plan-settings {justify-content: space-between; margin-bottom: 14px}
+.lock-count {font-size: 13px; font-weight: 600; color: var(--red)}
 .plan-count {margin: 0 auto 0 14px; color: var(--muted); font-size: 14px}
 .preferences {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px}
 .preferences button {
@@ -150,15 +151,33 @@ dialog[open] {display: flex; flex-direction: column; animation: appear .18s ease
 .plan-hint {margin: 10px 0 16px; font-size: 14px; color: #67594e}
 .plan .panel-head, .plan .panel-foot {flex: none}
 .suggestions {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px}
-.suggestions button {text-align: left; border-radius: 14px; border: 1px solid var(--line); overflow: hidden}
-.suggestions button:hover {border-color: var(--red)}
+.suggestion {position: relative; border-radius: 14px; border: 1px solid var(--line)}
+.suggestion:hover, .suggestion.locked {border-color: var(--red)}
+.suggestion.locked {box-shadow: 0 0 0 1px var(--red); background: var(--paper)}
+.suggestion [data-action="recipe"] {
+  width: 100%; text-align: left; display: block; overflow: hidden; border-radius: inherit;
+}
+.suggestion :is([data-action="lock"], [data-action="swap"]) {
+  position: absolute; top: 7px; display: flex; align-items: center; justify-content: center;
+  min-height: 34px; border-radius: 20px; color: var(--ink); background: #fffdf7f5;
+  box-shadow: 0 1px 6px #2d180f30; font-size: 13px; font-weight: 600;
+}
+.suggestion [data-action="lock"] {left: 7px; width: 34px}
+.suggestion [data-action="swap"] {right: 7px; padding-inline: 10px; gap: 4px}
+.suggestion [data-action="lock"] svg {width: 18px; height: 18px}
+.suggestion [data-action="lock"][aria-pressed=true] {color: white; background: var(--red)}
+.suggestion [data-action="swap"]:disabled {opacity: 1; color: #665a50; font-size: 12px}
+.suggestion [data-action="swap"]:disabled svg {display: none}
+@media (hover: hover) {
+  .suggestion :is([data-action="lock"], [data-action="swap"]):enabled:hover {color: white; background: var(--red)}
+}
 .suggestions img {width: 100%; aspect-ratio: 1.6}
-.suggestions span {display: grid; padding: 10px 12px 13px; gap: 3px}
+.suggestions [data-action="recipe"] span {display: grid; padding: 10px 12px 13px; gap: 3px}
 .suggestions small {color: var(--muted); font-size: 12px}
 .suggestions b {font-size: 16px}
 @media (min-width: 761px) {
   .suggestions:has(> :nth-child(9)) img {height: clamp(82px, 10dvh, 115px)}
-  .suggestions:has(> :nth-child(9)) span {padding-block: 6px 8px; gap: 1px}
+  .suggestions:has(> :nth-child(9)) [data-action="recipe"] span {padding-block: 6px 8px; gap: 1px}
 }
 .note {padding: 16px 19px; border-radius: 13px; background: #faf2e4; line-height: 1.8; font-size: 14px; color: #664934; margin-top: 22px;}
 .note b {display: block; margin-bottom: 3px; color: var(--red)}
@@ -260,7 +279,7 @@ dialog[open] {display: flex; flex-direction: column; animation: appear .18s ease
   .foot span:nth-child(2) {order: 3; flex-basis: 100%}
   .suggestions {grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px}
   .suggestions img {aspect-ratio: 1.85}
-  .suggestions span {padding: 7px 10px}
+  .suggestions [data-action="recipe"] span {padding: 7px 10px}
   #recipe[open] {display: block; overflow: auto; width: min(500px, 95%); max-height: 92dvh;}
   #recipe .close {position: sticky; float: right; margin: 10px 10px -50px 0; top: 10px; right: 0; box-shadow: 0 2px 8px #35240f1a}
   #recipe aside img {aspect-ratio: 1.8}
@@ -315,6 +334,12 @@ dialog[open] {display: flex; flex-direction: column; animation: appear .18s ease
   .menu-row .stepper span {min-width: 42px}
 }
 @media (max-width: 380px) {
+  .plan-hint {min-height: 3.1em}
+  .plan-settings .stepper span {min-width: 37px}
+  .plan-settings .plain {font-size: 14px; gap: 4px}
+  .lock-count {font-size: 12px}
+  .suggestion [data-action="swap"] {padding-inline: 7px}
+  .suggestions img {aspect-ratio: 1.45}
   .brand span {font-size: 22px}
   .brand img {width: 29px; height: 29px}
   .brand {font-size: 17px}
