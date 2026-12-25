@@ -1,9 +1,18 @@
-(() => {
+(async () => {
   "use strict";
 
   const $ = selector => document.querySelector(selector);
   const panel = $("#panel"), recipe = $("#recipe");
-  const byId = new Map(dishRecipes.map(d => [d.id, d]));
+  let dishRecipes;
+  try {
+    dishRecipes = await dishCatalog.load();
+  } catch {
+    $("#grid").innerHTML = '<div class="empty">菜谱暂时无法加载。<button class="plain">重新加载</button></div>';
+    $("#grid button").onclick = () => location.reload();
+    return;
+  }
+  let byId = new Map(dishRecipes.map(d => [d.id, d]));
+  let cuisine = "中餐";
   const key = "barrett.dish-menu.v1";
   const icons = {
     search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
@@ -30,6 +39,7 @@
     const data = JSON.parse(localStorage.getItem(key));
     if (data && valid(data.people) && Array.isArray(data.selected)) {
       people = data.people;
+      if (data.cuisine === "西餐") cuisine = data.cuisine;
       selected = data.selected.filter(x => byId.has(x.id) && valid(x.serves))
         .map(({id, serves}) => ({id, serves}));
       bought = new Set(data.bought || []);
@@ -41,7 +51,7 @@
   const img = id => `images/dish-menu/${id}.webp`;
   const time = m => (m >= 60 ? Math.floor(m / 60) + " 小时" : "") +
     (m % 60 ? (m >= 60 ? " " : "") + m % 60 + " 分钟" : "");
-  const clock = d => `<span class="time">${icon("clock")}${time(d.mins)}</span>`;
+  const clock = d => !d.mins ? "" : `<span class="time">${icon("clock")}${time(d.mins)}</span>`;
   const close = label => `<button class="round close" data-action="close" aria-label="关闭${label}">${icon("close")}</button>`;
   const stepper = (type, n, label = "用餐人数", id = 0) => `
     <div class="stepper" role="group" aria-label="${label}">
@@ -52,7 +62,7 @@
 
   function save() {
     try {
-      localStorage.setItem(key, JSON.stringify({people, selected, bought: [...bought]}));
+      localStorage.setItem(key, JSON.stringify({people, cuisine, selected, bought: [...bought]}));
     } catch { /* No account or remote state is required. */ }
   }
 
@@ -77,24 +87,44 @@
     updateMenu(isPicked(id) ? selected.filter(x => x.id !== id) : [...selected, {id, serves}]);
   }
 
-  const categoryNames = ["全部", "猪肉", "鸡肉", "牛肉", "海鲜", "时蔬", "蛋豆", "凉菜", "汤羹", "主食", "甜品", "西式"];
-  $("#categories").innerHTML = categoryNames.map(c =>
-    `<button data-action="filter" aria-pressed="${c === category}">${c}</button>`).join("");
-  const leading = [6, 48, 40, 28, 1, 10, 32, 35, 14, 47, 26, 18, 55, 9, 38, 22, 2, 50, 29, 24];
-  const ordered = [...leading.map(id => byId.get(id)), ...dishRecipes.filter(d => !leading.includes(d.id))];
   const normalize = s => s.toLowerCase().replaceAll("花生米", "花生").replaceAll("小葱", "葱").replaceAll("西红柿", "番茄")
     .replaceAll("马铃薯", "土豆").replaceAll("蛤蜊", "花甲").replaceAll("小油菜", "上海青")
     .replaceAll("青菜", "上海青").replaceAll("三文魚", "三文鱼");
-  const searchText = new Map(ordered.map(d => [d.id, normalize(
-    [d.name, d.cat, ...d.food.concat(d.spice).map(x => x[0])].join(" ")
-  )]));
+  let ordered, searchText;
+  function browse() {
+    const western = cuisine === "西餐";
+    document.documentElement.dataset.cuisine = cuisine;
+    document.querySelectorAll("[data-cuisine][data-action]").forEach(button => {
+      button.setAttribute("aria-pressed", button.dataset.cuisine === cuisine);
+    });
+    $("#catalog-title").textContent = western ? "西式菜谱" : "中式菜谱";
+    $(".hero p").textContent = western ? "从开胃前菜到餐后甜点，配一桌西式佳肴。" : "选好用餐人数，搭配一桌有荤有素的家常菜。";
+    const names = western
+      ? ["前菜", "沙拉", "汤品", "主菜", "意面", "主食", "配菜", "早餐", "甜品"]
+      : ["猪肉", "鸡肉", "牛肉", "海鲜", "时蔬", "蛋豆", "凉菜", "汤羹", "主食", "甜品"];
+    const active = dishRecipes.filter(d => d.cuisine === cuisine);
+    const cats = new Set(active.map(d => d.cat));
+    const categories = ["全部", ...new Set([...names.filter(n => cats.has(n)), ...cats])];
+    if (!categories.includes(category)) category = "全部";
+    $("#categories").innerHTML = categories.map(c =>
+      `<button data-action="filter" aria-pressed="${c === category}">${c}</button>`).join("");
+    const leading = western
+      ? [91, 74, 84, 106, 78, 94, 75, 89, 95, 80, 12, 77, 71, 92, 101, 107]
+      : [6, 48, 40, 28, 1, 10, 32, 35, 14, 47, 26, 18, 55, 9, 38, 22, 2, 50, 29, 24];
+    ordered = [...leading.map(id => byId.get(id)).filter(d => d?.cuisine === cuisine),
+      ...active.filter(d => !leading.includes(d.id))];
+    searchText = new Map(ordered.map(d => [d.id, normalize(
+      [d.name, d.cat, ...d.food.concat(d.spice).map(x => x[0])].join(" ")
+    )]));
+    renderGrid();
+  }
 
   function renderGrid() {
     const words = normalize($("#search").value.trim()).split(/\s+/);
     const results = ordered.filter(d => (category === "全部" || category === d.cat)
       && words.every(w => searchText.get(d.id).includes(w)));
     const sort = $("#sort").value;
-    if (sort === "quick") results.sort((a,b) => a.mins - b.mins);
+    if (sort === "quick") results.sort((a,b) => (a.mins ?? Infinity) - (b.mins ?? Infinity));
     if (sort === "few") results.sort((a,b) => a.food.length - b.food.length);
     if (sort === "picked") results.sort((a,b) => Number(!!isPicked(b.id)) - Number(!!isPicked(a.id)));
     $("#total").textContent = results.length + " 道";
@@ -168,8 +198,8 @@ const rowsFor = items => dishPlanner.shopping(items, byId);
         ${parts("food", "食材")}${parts("spice", "调料")}
         <h3>制作步骤</h3>
         <ol>${d.steps.map(s => `<li>${s}</li>`).join("")}</ol>
-        <p class="note"><b>厨房笔记</b>${d.tip}</p>
-        <a class="reference" href="${d.url}" rel="noopener noreferrer" target="_blank">技法参考 · ${d.ref} ↗</a>
+        ${d.tip ? `<p class="note"><b>厨房笔记</b>${d.tip}</p>` : ""}
+        ${d.url ? `<a class="reference" href="${d.url}" rel="noopener noreferrer" target="_blank">技法参考 · ${d.ref || d.name} ↗</a>` : ""}
       </div>`;
   }
 
@@ -177,14 +207,14 @@ const rowsFor = items => dishPlanner.shopping(items, byId);
     const last = draft.map(d => d.id).join();
     if (reroll) {
       for (let i = 0; i < 6; i++) {
-        draft = dishPlanner.plan(guests);
+        draft = dishPlanner.plan(guests, cuisine);
         if (draft.map(d => d.id).join() !== last) break;
       }
     }
     view = "plan";
     panel.className = "plan";
     panel.innerHTML = `
-      <div class="panel-head"><h2 id="panel-title">今天的搭配</h2>${close("配餐")}</div>
+      <div class="panel-head"><h2 id="panel-title">${cuisine}搭配</h2>${close("配餐")}</div>
       <div class="panel-body">
         <div class="plan-settings">${stepper("plan", guests)}<button class="plain" data-action="shuffle">${icon("refresh")}换一桌</button></div>
         <div class="suggestions">${draft.map(x => `
@@ -298,6 +328,16 @@ function changeAmount(button) {
     if (!button) return;
     const id = Number(button.dataset.id);
     switch (button.dataset.action) {
+      case "cuisine":
+        if (button.dataset.cuisine === cuisine) break;
+        cuisine = button.dataset.cuisine;
+        category = "全部";
+        $("#search").value = "";
+        $("#categories").scrollLeft = 0;
+        browse();
+        save();
+        if ($("#catalog").getBoundingClientRect().top < 0) $("#catalog").scrollIntoView();
+        break;
       case "filter": setCategory(button.textContent); break;
       case "reset": $("#search").value = ""; setCategory("全部"); break;
       case "step": changeAmount(button); break;
@@ -342,6 +382,19 @@ function changeAmount(button) {
     });
   }
   panel.addEventListener("close", () => { view = ""; });
-  renderGrid();
+  function shoppingSignature() {
+    return JSON.stringify(rowsFor(selected));
+  }
+  dishCatalog.watch(next => {
+    if (JSON.stringify(next) === JSON.stringify(dishRecipes)) return;
+    const previous = shoppingSignature();
+    dishRecipes = next;
+    byId = new Map(next.map(d => [d.id, d]));
+    selected = selected.filter(x => byId.has(x.id));
+    if (shoppingSignature() !== previous) bought.clear();
+    browse();
+    sync();
+  });
+  browse();
   sync();
 })();

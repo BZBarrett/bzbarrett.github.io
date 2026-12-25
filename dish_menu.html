@@ -9,15 +9,23 @@
   <link rel="icon" href="images/dish-menu/bowl.svg" type="image/svg+xml">
   <link rel="preload" href="images/dish-menu/table.webp" as="image">
   <link rel="preload" href="fonts/dish-menu/ma-shan-zheng.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/dish-menu.css">
-  <script defer src="js/dish-recipes.js"></script>
-  <script defer src="js/dish-planner.js"></script>
-  <script defer src="js/dish-menu.js"></script>
+  <link rel="stylesheet" href="css/dish-menu.css?v=2">
+  <script defer src="js/dish-recipes.js?v=2"></script>
+  <script defer src="js/dish-planner.js?v=2"></script>
+  <script defer src="js/dish-menu.js?v=2"></script>
 </head>
 <body>
   <header class="bar">
     <div class="wrap top">
       <a class="brand" href="#top"><img src="images/dish-menu/bowl.svg" width="40" height="40" alt=""><span>Barrett</span>菜单</a>
+      <div class="cuisines" role="group" aria-label="切换菜系">
+        <button data-action="cuisine" data-cuisine="中餐" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20a10 10 0 0 1-20 0ZM8 22h8M4 12c0-4 5-6 8-4l8-6m-5 8 8-4M4 15h16"/></svg>中餐
+        </button>
+        <button data-action="cuisine" data-cuisine="西餐" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v5a4 4 0 0 0 8 0V3M8 3v18m12 0V3c-3 1-4 6-4 11h4"/></svg>西餐
+        </button>
+      </div>
       <label class="search"><span data-icon="search"></span><input type="search" id="search" aria-label="搜索菜名或食材" placeholder="搜索菜名、食材或调料…" autocomplete="off"></label>
       <button class="primary" id="basket" title="查看已选菜品和食材清单" data-action="basket"><span data-icon="bag"></span>我的菜单<span id="count">0</span></button>
     </div>
@@ -40,7 +48,7 @@
         </label>
       </div>
       <div id="categories" role="group" aria-label="筛选菜品"></div>
-      <div class="grid" id="grid"></div>
+      <div class="grid" id="grid"><p class="empty" role="status">正在准备菜单…</p></div>
       <noscript>请开启 JavaScript 以查看菜谱和生成清单。</noscript>
     </section>
   </main>

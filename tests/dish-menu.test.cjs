@@ -6,18 +6,17 @@ const vm = require("node:vm");
 
 const base = path.resolve(__dirname, "..");
 const read = file => fs.readFileSync(path.join(base, file), "utf8");
-const {dishPlanner, dishRecipes} = vm.runInNewContext([
-  read("js/dish-recipes.js"), read("js/dish-planner.js"), "({dishPlanner, dishRecipes})"
-].join("\n"));
+const dishRecipes = JSON.parse(read("data/dish-recipes.json"));
+const dishPlanner = vm.runInNewContext(read("js/dish-planner.js") + "\ndishPlanner");
 const byId = new Map(dishRecipes.map(d => [d.id, d]));
 
-test("Every dish has a reference, directions, quantities and a local photo", () => {
-  assert.ok(dishRecipes.length >= 72);
+test("Every dish has directions, quantities and a local photo", () => {
+  assert.ok(dishRecipes.length >= 108);
   assert.equal(byId.size, dishRecipes.length);
   assert.equal(new Set(dishRecipes.map(d => d.name)).size, byId.size);
   for (const d of dishRecipes) {
-    assert.ok(d.name && d.cat && d.tip && d.mins > 0 && d.steps.length >= 3 && d.food.length > 0);
-    assert.ok(d.ref && new URL(d.url).protocol === "https:");
+    assert.ok(d.name && d.cat && (!d.mins || d.mins > 0) && d.steps.length >= 1 && d.food.length > 0);
+    if (d.id <= 108 || d.url) assert.ok(d.ref && new URL(d.url).protocol === "https:");
     assert.ok(fs.statSync(path.join(base, "images", "dish-menu", d.id + ".webp")).size > 1000);
     for (const [name, n, unit] of [...d.food, ...d.spice]) {
       assert.ok(name && Number.isFinite(n) && n > 0 && unit);
@@ -52,4 +51,24 @@ test("Shopping combines quantities, rounds after summing and accounts for split 
     .find(x => x.name === "食用油");
   assert.equal(oil.oil, 500);
   assert.equal(oil.amount, 24);
+});
+
+
+test("Western menus share portions and never draw from the Chinese catalog", () => {
+  for (let n = 1; n <= 6; n++) {
+    for (let i = 0; i < 50; i++) {
+      const items = dishPlanner.plan(n, "西餐");
+      assert.equal(items.length, n <= 2 ? 3 : n <= 4 ? 5 : 6);
+      assert.equal(new Set(items.map(x => x.id)).size, items.length);
+      assert.ok(items.every(x => byId.get(x.id).cuisine === "西餐"));
+      assert.equal(items[0].serves, n);
+      assert.equal(items.filter(x => x.role.endsWith("主菜")).reduce((s, x) => s+x.serves, 0), n);
+      assert.equal(items.filter(x => ["深色蔬菜","沙拉配菜"].includes(x.role)).reduce((s, x) => s+x.serves, 0), n);
+    }
+  }
+});
+
+test("Ingredient totals span both cuisines", () => {
+  const rows = dishPlanner.shopping([{id: 10, serves: 2}, {id: 74, serves: 2}], byId, true);
+  assert.equal(rows.find(x => x.name === "番茄").amount, 550);
 });

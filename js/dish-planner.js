@@ -3,10 +3,26 @@
 const dishPlanner = (() => {
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
-  function plan(people) {
+  function plan(people, cuisine = "中餐") {
     const large = Math.ceil(people / 2), small = Math.floor(people / 2);
     const table = [];
     const add = (choices, serves, role) => table.push({id: pick(choices), serves, role});
+    if (cuisine === "西餐") {
+      add([97, 98, 103, 92], people, "谷薯主食");
+      const fish = [71, 89, 90];
+      const meat = [84, 85, 86, 88];
+      if (people < 3) {
+        add([...fish, ...meat], people, "鱼肉主菜");
+        add([99, 100, 101], people, "深色蔬菜");
+      } else {
+        add(fish, large, "海鲜主菜");
+        add(meat, small, "肉类主菜");
+        add([99, 100], large, "深色蔬菜");
+        add([74, 75, 76, 101, 102], small, "沙拉配菜");
+        if (people >= 5) add([80, 81, 82, 83], 4, "分享汤品");
+      }
+      return table;
+    }
     add([20, 66, 66, 21, 68], people, "谷薯主食");
     const main = [31, 32, 35, 36, 37, 40, 41, 42, 58];
     if (people < 3) {

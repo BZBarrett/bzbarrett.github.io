@@ -305,3 +305,64 @@ dialog[open] {display: flex; flex-direction: column; animation: appear .18s ease
   html {scroll-behavior: auto}
   *, *::before, *::after {animation: none !important; transition: none !important}
 }
+/* Cuisine switch and the two table settings */
+.cuisines {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  background: #f2ebe0;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  padding: 4px;
+  margin-right: auto;
+}
+.brand {margin-right: 8px}
+.cuisines button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  justify-content: center;
+  border-radius: 22px;
+  padding: 6px 17px;
+  white-space: nowrap;
+  color: #716356;
+  transition: color .2s, background .2s;
+}
+.cuisines svg {fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round}
+.cuisines button:hover {color: var(--ink)}
+.cuisines [aria-pressed=true] {background: #fffdfa; color: var(--red); box-shadow: 0 1px 5px #5c392523}
+html[data-cuisine="西餐"] {--red: #415a35; --paper: #f8f9f1; --line: #e0e4d7; --cream: #f7f0d5}
+html[data-cuisine="西餐"] .hero {background-color: #47532b; background-image: url("../images/dish-menu/western.webp")}
+html[data-cuisine="西餐"] .hero::before {background: linear-gradient(90deg,#15230980,transparent 52%)}
+html[data-cuisine="西餐"] .hero .stepper {background: #1631168a}
+html[data-cuisine="西餐"] .cuisines {background: #ebeee3}
+html[data-cuisine="西餐"] .primary:hover {background: #304822}
+html[data-cuisine="西餐"] .category {background: #eef2e4; color: #425437}
+html[data-cuisine="西餐"] .light, html[data-cuisine="西餐"] #count {color: #364525}
+html[data-cuisine="西餐"] .brand img {filter: hue-rotate(69deg) saturate(.47)}
+html[data-cuisine="西餐"] #categories button:hover {border-color: #82936b}
+@media (min-width:761px) and (max-width: 1020px) {
+  .top {gap: 12px}
+  .brand {margin: 0; gap: 4px; font-size: 20px}
+  .brand span {font-size: 24px}
+  .brand img {height: 34px; width: 34px}
+  .cuisines button {padding: 6px 10px}
+  .search {width: min(28vw,260px); min-width: 110px}
+}
+@media (max-width:760px) {
+  .cuisines {grid-row: 2; grid-column: 1; height: 38px; z-index: 1; padding: 3px}
+  .cuisines button {height: 30px; padding: 0 12px; font-size: 13px; gap: 5px}
+  .search {margin-left: 164px; width: calc(100% - 164px)}
+  .search input::placeholder {font-size: 12px}
+  .search {gap: 6px; padding-inline: 10px}
+}
+@media (max-width:420px) {
+  .cuisines button {padding: 0 11px}
+  .cuisines svg {display: none}
+  .search {margin-left: 119px; width: calc(100% - 119px)}
+}
+@media (max-width: 640px) {
+  html[data-cuisine="西餐"] .hero {background-position: 17% center}
+}
