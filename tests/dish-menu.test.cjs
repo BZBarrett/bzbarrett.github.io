@@ -162,3 +162,48 @@ test("Ingredient totals span both cuisines", () => {
   const rows = dishPlanner.shopping([{id: 10, serves: 2}, {id: 74, serves: 2}], byId, true);
   assert.equal(rows.find(x => x.name === "番茄").amount, 550);
 });
+test("Matching ignores water, seasonings and optional ingredients, and counts whole eggs", () => {
+  const stock = new Set(["番茄", "鸡蛋", "大米", "西兰花"]);
+  const ready = dishPlanner.matches(dishRecipes, stock, false);
+  for (const id of [10, 20, 47, 59]) assert.ok(ready.has(id));
+  assert.ok(!ready.has(35));
+  const flexible = dishPlanner.matches(dishRecipes, stock, true);
+  assert.equal(flexible.get(35).missing.join(), "牛里脊");
+  assert.ok(!flexible.has(51));
+  assert.ok([...flexible.values()].every(m => m.hits > 0 && m.missing.length <= 2));
+  const extra = {id: 999, food: [["鸡蛋黄",1,"个"],["水",120,"ml"],["牛奶",10,"ml","?"]]};
+  assert.ok(dishPlanner.matches([extra], stock, false).has(extra.id));
+});
+
+test("Pantry plans and swaps respect ingredient limits, locks, portions and cuisine", () => {
+  const stock = new Set(["鸡蛋", "番茄", "大米", "西兰花", "芦笋", "土豆", "黄瓜", "鸡胸肉", "虾仁"]);
+  for (const allow of [true, false]) {
+    const matches = dishPlanner.matches(dishRecipes, stock, allow);
+    for (const cuisine of ["中餐", "西餐"]) {
+      for (const pref of preferences) {
+        for (let n = 1; n <= 6; n++) {
+          const table = dishPlanner.pantryPlan(n, cuisine, pref, dishRecipes, matches);
+          assert.ok(table.length && table.length <= dishCounts[n]);
+          const next = dishPlanner.shuffle(table, new Set([table[0].id]), undefined, matches);
+          assert.equal(next[0], table[0]);
+          assert.equal(new Set(next.map(x => x.id)).size, next.length);
+          for (const item of [...table, ...next]) {
+            assert.ok(item.serves > 0 && item.serves <= n);
+            assert.ok(matches.has(item.id));
+            assert.equal(byId.get(item.id).cuisine, cuisine);
+            if (pref === "quick") assert.ok(byId.get(item.id).mins <= 30);
+            if (!allow) assert.equal(matches.get(item.id).missing.length, 0);
+          }
+        }
+      }
+    }
+  }
+});
+
+test("Pantry results favor ready dishes and never fill an empty table with unrelated recipes", () => {
+  const stock = new Set(["番茄", "鸡蛋", "大米", "西兰花"]);
+  const matches = dishPlanner.matches(dishRecipes, stock, true);
+  const table = dishPlanner.pantryPlan(2, "中餐", "balanced", dishRecipes, matches);
+  assert.equal(table.map(x => x.id).sort((a,b) => a-b).join(","), "10,20,47");
+  assert.equal(dishPlanner.pantryPlan(6, "中餐", "balanced", dishRecipes, new Map()).length, 0);
+});

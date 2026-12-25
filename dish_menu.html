@@ -9,10 +9,11 @@
   <link rel="icon" href="images/dish-menu/bowl.svg" type="image/svg+xml">
   <link rel="preload" href="images/dish-menu/table.webp" as="image">
   <link rel="preload" href="fonts/dish-menu/ma-shan-zheng.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/dish-menu.css?v=5">
+  <link rel="stylesheet" href="css/dish-menu.css?v=6">
   <script defer src="js/dish-recipes.js?v=2"></script>
-  <script defer src="js/dish-planner.js?v=5"></script>
-  <script defer src="js/dish-menu.js?v=5"></script>
+  <script defer src="js/dish-planner.js?v=6"></script>
+  <script defer src="js/dish-export.js?v=1"></script>
+  <script defer src="js/dish-menu.js?v=6"></script>
 </head>
 <body>
   <header class="bar">
@@ -40,6 +41,7 @@
       </div>
     </section>
     <section id="catalog" aria-labelledby="catalog-title">
+      <div id="pantry-bar"></div>
       <div class="section-head">
         <h2 id="catalog-title">家常菜谱</h2><span id="total" role="status"></span>
         <label class="sort"><span data-icon="sort"></span>
@@ -55,5 +57,24 @@
   <footer class="wrap foot"><span>Barrett 菜单 · 家常菜谱</span><span>配图由 AI 生成，仅供参考。用时含浸泡和腌制，实际用量可按口味调整。</span><a href="#top">回到顶部 ↑</a></footer>
   <dialog id="panel" aria-labelledby="panel-title"></dialog>
   <dialog id="recipe" aria-labelledby="recipe-title"></dialog>
+  <dialog id="pantry" aria-labelledby="pantry-title">
+    <div class="panel-head"><h2 id="pantry-title">家里有什么？</h2><button class="round" data-action="close" aria-label="关闭食材选择"><span data-icon="close"></span></button></div>
+    <div class="stock-controls">
+      <label class="search"><span data-icon="search"></span><input id="stock-search" type="search" aria-label="搜索已有食材" placeholder="搜索食材，如鸡蛋、西红柿…" autocomplete="off"></label>
+      <div class="stock-mode" role="group" aria-label="食材匹配方式">
+        <button data-action="mode" data-mode="ready">食材齐全</button>
+        <button data-action="mode" data-mode="more">允许补买</button>
+      </div>
+      <p class="hint" id="stock-hint"></p>
+      <div class="stock-count"><span id="stock-count" role="status"></span><button class="plain" data-action="stock-clear">清空</button></div>
+      <div id="stock-picked" class="chip-row"></div>
+    </div>
+    <div class="panel-body" id="stock-options"></div>
+    <div class="panel-foot split-actions">
+      <button class="secondary" data-action="stock-apply">筛选菜谱</button>
+      <button class="primary" data-action="stock-plan"><span data-icon="dice"></span>按食材配餐</button>
+    </div>
+  </dialog>
+  <dialog id="share" aria-labelledby="share-title"></dialog>
 </body>
 </html>

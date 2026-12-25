@@ -23,7 +23,7 @@ const dishPlanner = (() => {
 
   // Try the most constrained plates first. Recheck the remaining choices
   // after every swap. Never move an old dish into another place on the table.
-  function shuffle(table, locked = new Set(), onlyId) {
+  function shuffle(table, locked = new Set(), onlyId, matches) {
     const next = table.slice();
     const original = new Set(table.map(x => x.id));
     const pending = table.filter(x => !locked.has(x.id) && (onlyId === undefined || x.id === onlyId));
@@ -34,7 +34,7 @@ const dishPlanner = (() => {
       if (!options.length) break;
       const min = Math.min(...options.map(x => x.ids.length));
       const {item, ids} = pick(options.filter(x => x.ids.length === min));
-      next[next.indexOf(item)] = {...item, id: pick(ids)};
+      next[next.indexOf(item)] = {...item, id: matches ? chooseMatch(ids, matches) : pick(ids)};
       pending.splice(pending.indexOf(item), 1);
     }
     return next;
@@ -133,6 +133,88 @@ const dishPlanner = (() => {
     return table;
   }
 
+  // Pantry matching is by ingredient, not weight. Water, optional garnishes
+  // and the separate seasoning list don't determine whether a dish qualifies.
+  function ingredients(dish) {
+    return [...new Set(dish.food.filter(([name, , , flag]) => name !== "水" && flag !== "?")
+      .map(([name]) => ["鸡蛋清", "鸡蛋黄"].includes(name) ? "鸡蛋" : name))];
+  }
+
+  function matches(dishes, pantry, allowShopping) {
+    const result = new Map();
+    for (const dish of dishes) {
+      const names = ingredients(dish);
+      const missing = names.filter(n => !pantry.has(n));
+      const hits = names.length - missing.length;
+      if (hits && (!missing.length || (allowShopping && missing.length <= 2))) {
+        result.set(dish.id, {missing, hits});
+      }
+    }
+    return result;
+  }
+
+  function pantryRank(matches, a, b) {
+    const left = matches.get(a), right = matches.get(b);
+    return left.missing.length - right.missing.length || right.hits - left.hits;
+  }
+
+  function chooseMatch(ids, matches) {
+    const best = ids.reduce((a, b) => pantryRank(matches, a, b) <= 0 ? a : b);
+    return pick(ids.filter(id => !pantryRank(matches, id, best)));
+  }
+
+  // Inventory menus can be smaller than a regular table. Work from the
+  // actual catalog so newly synced recipes also participate in suggestions.
+  function pantryPlan(people, cuisine, preference, dishes, matches) {
+    const limit = people <= 2 ? 3 : people <= 4 ? 5 : people === 5 ? 6 : 9;
+    const light = new Set([10, 14, 20, 21, 31, 32, 38, 40, 41, 46, 47, 48, 49, 50, 51, 52,
+      57, 58, 59, 60, 61, 63, 64, 66, 68, 71, 72, 73, 74, 75, 76, 77, 81, 83, 84, 85, 89,
+      98, 99, 100, 101, 102, 103]);
+    const groups = new Map();
+    for (const d of dishes) {
+      if (d.cuisine !== cuisine || !matches.has(d.id)) continue;
+      if (preference === "quick" && (!d.mins || d.mins > 30)) continue;
+      if (preference === "light" && !light.has(d.id)) continue;
+      const role = ["主食", "意面", "早餐"].includes(d.cat) || [97, 98, 103].includes(d.id) ? "主食" :
+        ["猪肉", "鸡肉", "牛肉", "海鲜", "主菜"].includes(d.cat) ? "主菜" :
+        ["汤羹", "汤品"].includes(d.cat) ? "汤" :
+        ["时蔬", "凉菜", "配菜", "沙拉", "前菜"].includes(d.cat) ? "蔬菜配菜" :
+        d.cat === "蛋豆" ? "蛋豆" : d.cat === "甜品" ? "甜品" : "其他";
+      if (!groups.has(role)) groups.set(role, []);
+      groups.get(role).push(d.id);
+    }
+    const table = [];
+    const add = (role, maxMissing) => {
+      if (table.length === limit) return;
+      const choices = groups.get(role) || [];
+      const candidates = available(choices, table).filter(id => matches.get(id).missing.length <= maxMissing);
+      if (!candidates.length) return;
+      const id = chooseMatch(candidates, matches);
+      table.push({id, role, choices, serves: people});
+    };
+    const order = preference === "hearty" ? ["主菜", "主菜", "主菜", "蔬菜配菜", "主菜", "蛋豆", "蔬菜配菜"] :
+      ["主菜", "蔬菜配菜", "蛋豆", "蔬菜配菜", "主菜", "主菜", "蔬菜配菜"];
+    const slots = ["主食", ...order, "其他", "甜品"];
+    slots.splice(people >= 5 ? 1 : 5, 0, "汤");
+    // Use complete recipes before offering any that require a shopping trip.
+    for (let missing = 0; missing <= 2 && table.length < limit; missing++) {
+      const used = new Map();
+      for (const role of slots) {
+        const count = (used.get(role) || 0) + 1;
+        used.set(role, count);
+        if (table.filter(item => item.role === role).length < count) add(role, missing);
+      }
+    }
+    // Split servings within a group, with a full portion for a lone dish.
+    for (const role of groups.keys()) {
+      const same = table.filter(x => x.role === role);
+      same.forEach((x, i) => {
+        x.serves = Math.max(people === 6 ? 2 : 1, Math.floor(people / same.length) + (i < people % same.length ? 1 : 0));
+      });
+    }
+    return table;
+  }
+
   // Keep optional ingredients separate from the required quantities.
   // Frying oil is a pan requirement and is not multiplied per diner.
   function shopping(items, byId, forPurchase = false) {
@@ -177,5 +259,5 @@ const dishPlanner = (() => {
       row.oil && fmt(row.oil) + "（备炸油）"
     ].filter(Boolean).join(" + ");
   }
-  return {plan, alternatives, shuffle, shopping, amount};
+  return {plan, alternatives, shuffle, shopping, amount, ingredients, matches, pantryRank, pantryPlan};
 })();

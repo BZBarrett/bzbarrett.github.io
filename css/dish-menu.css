@@ -416,3 +416,82 @@ html[data-cuisine="西餐"] #categories button:hover {border-color: #82936b}
 @media (max-width: 640px) {
   html[data-cuisine="西餐"] .hero {background-position: 17% center}
 }
+/* Ingredient filters and pantry picker */
+#pantry-bar {
+  margin-top: 18px; padding: 13px 17px; border-radius: 18px; background: #fffefa;
+  border: 1px solid var(--line); display: grid; grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center; gap: 12px 18px;
+}
+#pantry-bar + .section-head {margin-top: 25px}
+.stock-trigger, .secondary, .stock-status, .chip-row, .chip, .stock-count, .share-formats,
+.share-actions, #pager {display: flex; align-items: center; gap: 8px}
+.stock-trigger {font-weight: 650; font-size: 16px}
+.stock-trigger svg {color: var(--red); width: 22px; height: 22px}
+.chip-row {overflow-x: auto; scrollbar-width: thin; padding: 4px}
+.chip {flex: none; border-radius: 22px; padding: 7px 14px; background: var(--paper); color: #5b5146; gap: 5px; font-size: 14px; border: 1px solid var(--line)}
+.chip svg {width: 14px; height: 14px}
+.chip:hover, .secondary:hover {border-color: var(--red)}
+.chip[aria-pressed="true"], #stock-picked .chip, .stock-mode [aria-pressed=true], .share-formats [aria-pressed=true] {
+  color: white; background: var(--red); border-color: var(--red);
+}
+.stock-all, .stock-status, .stock-count {font-size: 14px}
+.stock-all {gap: 6px}
+.stock-all svg {width: 15px}
+.stock-status {grid-column: 1/-1; padding-top: 9px; border-top: 1px solid var(--line); gap: 14px; flex-wrap: wrap}
+.plan-stock {margin-left: auto}
+.stock-label {display: block; color: #597144; font: 500 13px/1.5 -apple-system, "PingFang SC", sans-serif; margin-top: 5px}
+.on-hand {font-size: 11px; padding: 2px 5px; margin-left: 6px; border-radius: 5px; background: #edf2e6; color: #47613c}
+#pantry {width: min(680px,94%); height: min(810px,92dvh)}
+.stock-controls {padding: 0 28px 8px; border-bottom: 1px solid var(--line)}
+.stock-controls .search {width: 100%; height: 42px; margin: 0}
+.stock-mode {display: flex; padding: 4px; margin-top: 12px; border-radius: 14px; background: var(--paper)}
+.stock-mode button {flex: 1; font-size: 14px; font-weight: 600; padding: 7px; border-radius: 11px}
+.stock-controls .hint {margin: 9px 0 0}
+.stock-count {justify-content: space-between; font-weight: 600}
+#stock-picked:empty {display: none}
+#stock-options {flex: 1}
+#stock-options h3 {font-size: 15px; margin: 16px 0 9px}
+#stock-options > div {display: flex; flex-wrap: wrap; gap: 9px}
+.split-actions {display: grid; grid-template-columns: 2fr 3fr; gap: 12px}
+.secondary {border: 1px solid var(--line); background: var(--paper); color: var(--red); justify-content: center; height: 46px; border-radius: 28px; font-weight: 600; text-decoration: none}
+.split-actions > *, .share-actions > * {white-space: nowrap; padding-inline: 8px}
+.split-actions, #share .panel-foot, #pantry .panel-head {flex: none}
+/* Share the exact preview as a photo or a document */
+#share {width: min(520px,95%); max-height: 94dvh}
+#share [hidden] {display: none}
+#share .panel-head {padding-block: 15px 10px; flex: none}
+.poster-body {padding: 15px; background: #eee8de; text-align: center; min-height: 75px}
+#poster {height: min(56dvh,610px); width: auto; max-width: 100%; object-fit: contain; margin: auto; box-shadow: 0 5px 16px #41271920}
+#pager {justify-content: center; gap: 22px; padding-top: 5px; font-size: 14px}
+.share-formats {font-size: 14px; gap: 6px}
+.share-formats [data-format] {font-weight: 600; border-radius: 10px; padding: 8px 13px}
+.share-formats [aria-pressed=false] {background: var(--paper)}
+.share-formats .plain {margin-left: auto}
+.share-actions > * {flex: 1}
+#share-hint {margin: 8px 0 12px; line-height: 1.6}
+#share-hint input {width: 100%}
+@media (max-width: 760px) {
+  #pantry-bar {margin-top: 12px; padding: 9px 13px; gap: 3px 10px; border-radius: 15px}
+  .stock-trigger {font-size: 15px}
+  .stock-all {grid-column: 3; grid-row: 1; padding: 6px 0}
+  #pantry-bar .chip-row {grid-column: 1/-1; padding: 3px 1px 6px}
+  .stock-status {font-size: 13px; gap: 2px 9px; padding-top: 3px}
+  .stock-controls {padding-inline: 17px}
+  .chip {font-size: 13px; padding: 7px 11px}
+  #pantry-bar + .section-head {margin-top: 18px}
+  #poster {height: auto; max-height: 51dvh}
+}
+@media (max-width: 490px) {
+  .split-actions, .share-actions {gap: 7px}
+  .split-actions > *, .share-actions > *, .share-formats {font-size: 13px; gap: 5px; padding-inline: 3px}
+  .share-formats [data-format] {padding: 7px 10px}
+  #share .panel-foot {padding-inline: 13px}
+  #share .primary, #share .secondary {font-size: 13px}
+  #share .share-actions:has([data-action="use-shared"]) svg {display: none}
+  #stock-options > div {gap: 7px}
+}
+@media (max-height: 580px) {
+  #pantry {height: 97dvh; overflow: auto}
+  #stock-options {flex: none}
+  #pantry .panel-foot {position: sticky; bottom: 0; background: #fffefa}
+}
