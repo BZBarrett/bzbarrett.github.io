@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="theme-color" content="#fcf9f2">
+  <title>Barrett 菜单 · 今天吃什么？</title>
+  <link rel="icon" href="images/dish-menu/bowl.svg" type="image/svg+xml">
+  <link rel="preload" href="images/dish-menu/table.webp" as="image">
+  <link rel="preload" href="fonts/dish-menu/ma-shan-zheng.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/dish-menu.css">
+  <script defer src="js/dish-recipes.js"></script>
+  <script defer src="js/dish-planner.js"></script>
+  <script defer src="js/dish-menu.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="wrap top">
+      <a class="brand" href="#top"><img src="images/dish-menu/bowl.svg" width="40" height="40" alt=""><span>Barrett</span>菜单</a>
+      <label class="search"><span data-icon="search"></span><input type="search" id="search" aria-label="搜索菜名或食材" placeholder="搜索菜名、食材或调料…" autocomplete="off"></label>
+      <button class="primary" id="basket" title="查看已选菜品和食材清单" data-action="basket"><span data-icon="bag"></span>我的菜单<span id="count">0</span></button>
+    </div>
+  </header>
+  <main class="wrap" id="top">
+    <section class="hero" aria-labelledby="headline">
+      <div class="overline">BARRETT’S KITCHEN</div>
+      <h1 id="headline">今天吃什么？</h1>
+      <p>选好用餐人数，搭配一桌有荤有素的家常菜。</p>
+      <div class="hero-controls"><div id="guests"></div>
+        <button class="light" data-action="plan"><span data-icon="dice"></span>帮我配一桌</button>
+      </div>
+    </section>
+    <section id="catalog" aria-labelledby="catalog-title">
+      <div class="section-head">
+        <h2 id="catalog-title">家常菜谱</h2><span id="total" role="status"></span>
+        <label class="sort"><span data-icon="sort"></span>
+          <select aria-label="菜谱排序" id="sort"><option value="default">推荐排序</option><option value="quick">用时最短</option><option value="few">食材最少</option><option value="picked">已选优先</option></select>
+          <span data-icon="chevron"></span>
+        </label>
+      </div>
+      <div id="categories" role="group" aria-label="筛选菜品"></div>
+      <div class="grid" id="grid"></div>
+      <noscript>请开启 JavaScript 以查看菜谱和生成清单。</noscript>
+    </section>
+  </main>
+  <footer class="wrap foot"><span>Barrett 菜单 · 家常菜谱</span><span>配图由 AI 生成，仅供参考。用时含浸泡和腌制，实际用量可按口味调整。</span><a href="#top">回到顶部 ↑</a></footer>
+  <dialog id="panel" aria-labelledby="panel-title"></dialog>
+  <dialog id="recipe" aria-labelledby="recipe-title"></dialog>
+</body>
+</html>

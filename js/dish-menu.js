@@ -1,0 +1,347 @@
+(() => {
+  "use strict";
+
+  const $ = selector => document.querySelector(selector);
+  const panel = $("#panel"), recipe = $("#recipe");
+  const byId = new Map(dishRecipes.map(d => [d.id, d]));
+  const key = "barrett.dish-menu.v1";
+  const icons = {
+    search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
+    bag: '<path d="M4 8h16l1 12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM8 10V7a4 4 0 0 1 8 0v3"/>',
+    dice: '<g transform="rotate(-14,12,12)"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" stroke-width="2.7"/></g>',
+    sort: '<path d="M3 6h11M3 11h8M3 16h5M18 5v14m-3-3 3 3 3-3"/>',
+    chevron: '<path d="m6 9 6 6 6-6"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    close: '<path d="m6 6 12 12M18 6 6 18"/>',
+    plus: '<path d="M5 12h14M12 5v14"/>',
+    minus: '<path d="M5 12h14"/>',
+    check: '<path d="m5 12 5 5L20 7"/>',
+    copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/>',
+    refresh: '<path d="M20 10a8 8 0 0 0-14-4L3 9m0-6v6h6m-5 5a8 8 0 0 0 14 4l3-3m0 6v-6h-6"/>',
+    list: '<path d="m3 6 2 2 4-5M12 6h9M3 13l2 2 4-5m3 3h9M3 20l2 2 4-5m3 3h9"/>',
+    arrow: '<path d="M5 12h14m-6-6 6 6-6 6"/>'
+  };
+  const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round">${icons[name]}</svg>`;
+  document.querySelectorAll("[data-icon]").forEach(el => el.innerHTML = icon(el.dataset.icon));
+
+  const valid = n => Number.isInteger(n) && n > 0 && n <= 6;
+  let people = 2, selected = [], bought = new Set();
+  try {
+    const data = JSON.parse(localStorage.getItem(key));
+    if (data && valid(data.people) && Array.isArray(data.selected)) {
+      people = data.people;
+      selected = data.selected.filter(x => byId.has(x.id) && valid(x.serves))
+        .map(({id, serves}) => ({id, serves}));
+      bought = new Set(data.bought || []);
+    }
+  } catch { /* Keep working when storage is unavailable. */ }
+
+  let category = "全部", view = "", currentId, portions, draft = [], guests;
+  const isPicked = id => selected.find(x => x.id === id);
+  const img = id => `images/dish-menu/${id}.webp`;
+  const time = m => (m >= 60 ? Math.floor(m / 60) + " 小时" : "") +
+    (m % 60 ? (m >= 60 ? " " : "") + m % 60 + " 分钟" : "");
+  const clock = d => `<span class="time">${icon("clock")}${time(d.mins)}</span>`;
+  const close = label => `<button class="round close" data-action="close" aria-label="关闭${label}">${icon("close")}</button>`;
+  const stepper = (type, n, label = "用餐人数", id = 0) => `
+    <div class="stepper" role="group" aria-label="${label}">
+      <button data-action="step" data-field="${type}" data-id="${id}" data-diff="-1" aria-label="减少${label}" ${n === 1 ? "disabled" : ""}>${icon("minus")}</button>
+      <span aria-live="polite">${n} 人${type === "people" || type === "plan" ? "" : "份"}</span>
+      <button data-action="step" data-field="${type}" data-id="${id}" data-diff="1" aria-label="增加${label}" ${n === 6 ? "disabled" : ""}>${icon("plus")}</button>
+    </div>`;
+
+  function save() {
+    try {
+      localStorage.setItem(key, JSON.stringify({people, selected, bought: [...bought]}));
+    } catch { /* No account or remote state is required. */ }
+  }
+
+  function sync() {
+    $("#count").textContent = selected.length;
+    $("#guests").innerHTML = stepper("people", people);
+    for (const box of document.querySelectorAll(".pick input")) {
+      box.checked = !!isPicked(+box.value);
+    }
+    save();
+  }
+
+  function updateMenu(next) {
+    selected = next;
+    bought.clear();
+    sync();
+    if ($("#sort").value === "picked") renderGrid();
+    if (panel.open && view !== "plan") showBasket();
+  }
+
+  function toggle(id, serves = people) {
+    updateMenu(isPicked(id) ? selected.filter(x => x.id !== id) : [...selected, {id, serves}]);
+  }
+
+  const categoryNames = ["全部", "猪肉", "鸡肉", "牛肉", "海鲜", "时蔬", "蛋豆", "凉菜", "汤羹", "主食", "甜品", "西式"];
+  $("#categories").innerHTML = categoryNames.map(c =>
+    `<button data-action="filter" aria-pressed="${c === category}">${c}</button>`).join("");
+  const leading = [6, 48, 40, 28, 1, 10, 32, 35, 14, 47, 26, 18, 55, 9, 38, 22, 2, 50, 29, 24];
+  const ordered = [...leading.map(id => byId.get(id)), ...dishRecipes.filter(d => !leading.includes(d.id))];
+  const normalize = s => s.toLowerCase().replaceAll("花生米", "花生").replaceAll("小葱", "葱").replaceAll("西红柿", "番茄")
+    .replaceAll("马铃薯", "土豆").replaceAll("蛤蜊", "花甲").replaceAll("小油菜", "上海青")
+    .replaceAll("青菜", "上海青").replaceAll("三文魚", "三文鱼");
+  const searchText = new Map(ordered.map(d => [d.id, normalize(
+    [d.name, d.cat, ...d.food.concat(d.spice).map(x => x[0])].join(" ")
+  )]));
+
+  function renderGrid() {
+    const words = normalize($("#search").value.trim()).split(/\s+/);
+    const results = ordered.filter(d => (category === "全部" || category === d.cat)
+      && words.every(w => searchText.get(d.id).includes(w)));
+    const sort = $("#sort").value;
+    if (sort === "quick") results.sort((a,b) => a.mins - b.mins);
+    if (sort === "few") results.sort((a,b) => a.food.length - b.food.length);
+    if (sort === "picked") results.sort((a,b) => Number(!!isPicked(b.id)) - Number(!!isPicked(a.id)));
+    $("#total").textContent = results.length + " 道";
+    $("#grid").innerHTML = results.map((d,i) => `
+      <article class="card">
+        <button class="dish" data-action="recipe" data-id="${d.id}" aria-label="查看${d.name}的做法">
+          <span class="photo"><img src="${img(d.id)}" loading="${i < 8 ? "eager" : "lazy"}" alt="${d.name}"></span>
+          <span class="intro"><strong>${d.name}</strong>
+            <span class="meta"><span class="category">${d.cat}</span>${clock(d)}</span>
+          </span>
+        </button>
+        <label class="pick"><input type="checkbox" value="${d.id}" aria-label="选择${d.name}" ${isPicked(d.id) ? "checked": ""}>
+          <span>${icon("check")}</span>
+        </label>
+      </article>`).join("") ||
+      '<div class="empty"><strong>没有找到匹配的菜谱</strong><button class="plain" data-action="reset">清空筛选条件</button></div>';
+  }
+
+  function setCategory(value) {
+    category = value;
+    $("#categories").querySelectorAll("button").forEach(el => {
+      el.setAttribute("aria-pressed", el.textContent === category);
+    });
+    renderGrid();
+  }
+
+  $("#search").addEventListener("input", () => {
+    renderGrid();
+    if ($("#catalog").getBoundingClientRect().top < 0) $("#catalog").scrollIntoView();
+  });
+  $("#sort").addEventListener("change", renderGrid);
+  $("#grid").addEventListener("change", e => toggle(+e.target.value));
+const rowsFor = items => dishPlanner.shopping(items, byId);
+  const quantity = dishPlanner.amount;
+  function openRecipe(id) {
+    currentId = id;
+    portions = (view === "plan" && panel.open ? draft.find(x => x.id === id) : isPicked(id))?.serves || people;
+    showRecipe();
+    recipe.showModal();
+    recipe.scrollTop = 0;
+  }
+
+  function showRecipe() {
+    const d = byId.get(currentId);
+    const rows = dishPlanner.shopping([{id: currentId, serves: portions}], byId);
+    const preview = view === "plan" && panel.open;
+    const parts = (group, title) => {
+      const list = rows.filter(r => r.group === group);
+      return list.length ? `<h3>${title}</h3><dl class="ingredients">${list.map(r =>
+        `<div><dt>${r.name}</dt><dd>${quantity(r)}</dd></div>`).join("")}</dl>` : "";
+    };
+    const chosen = isPicked(currentId);
+    let action = "add", caption = "加入我的菜单";
+    if (preview) { action = "close"; caption = "返回配餐"; }
+    else if (chosen) {
+      if (chosen.serves === portions) { action = "remove"; caption = "从菜单移除"; }
+      else { action = "portion"; caption = "更新菜品份量"; }
+    }
+    recipe.innerHTML = `
+      ${close("做法")}
+      <aside>
+        <img src="${img(d.id)}" alt="${d.name}">
+        <div class="recipe-name">
+          <span class="meta"><span class="category">${d.cat}</span>${clock(d)}</span>
+          <h2 id="recipe-title">${d.name}</h2>
+          ${stepper("recipe", portions, "菜品份量")}
+          <button class="primary" data-action="${action}" data-id="${d.id}">${icon(action === "remove" ? "minus" : preview ? "arrow" : "bag")}${caption}</button>
+        </div>
+      </aside>
+      <div class="directions">
+        ${parts("food", "食材")}${parts("spice", "调料")}
+        <h3>制作步骤</h3>
+        <ol>${d.steps.map(s => `<li>${s}</li>`).join("")}</ol>
+        <p class="note"><b>厨房笔记</b>${d.tip}</p>
+        <a class="reference" href="${d.url}" rel="noopener noreferrer" target="_blank">技法参考 · ${d.ref} ↗</a>
+      </div>`;
+  }
+
+  function showPlan(reroll = true) {
+    const last = draft.map(d => d.id).join();
+    if (reroll) {
+      for (let i = 0; i < 6; i++) {
+        draft = dishPlanner.plan(guests);
+        if (draft.map(d => d.id).join() !== last) break;
+      }
+    }
+    view = "plan";
+    panel.className = "plan";
+    panel.innerHTML = `
+      <div class="panel-head"><h2 id="panel-title">今天的搭配</h2>${close("配餐")}</div>
+      <div class="panel-body">
+        <div class="plan-settings">${stepper("plan", guests)}<button class="plain" data-action="shuffle">${icon("refresh")}换一桌</button></div>
+        <div class="suggestions">${draft.map(x => `
+          <button data-id="${x.id}" data-action="recipe">
+            <img src="${img(x.id)}" alt=""><span><small>${x.role} · ${x.serves} 人份</small><b>${byId.get(x.id).name}</b></span>
+          </button>`).join("")}
+        </div>
+        <p class="note"><b>这一桌怎么搭</b>用谷物或薯类做主食，配深色蔬菜和鱼、肉、蛋或豆制品。${guests > 2 ? "同类菜分摊份量，大家一起吃。" : ""}可按食量和忌口增减。<a href="https://dg.cnsoc.org/article/04/J4-AsD_DR3OLQMnHG0-jZA.html" target="_blank" rel="noopener noreferrer">参考《中国居民膳食指南》↗</a></p>
+      </div>
+      <div class="panel-foot"><button class="primary" data-action="apply">${icon("check")}${selected.length ? "用这桌替换已选菜单" : "选用这桌菜单"}</button></div>`;
+    if (!panel.open) panel.showModal();
+  }
+
+  function menuRows() {
+    return `<p class="hint">每道菜可以单独调整份量。多人分享时，同类菜可分摊人数。</p><div class="menu-list">${selected.map(({id, serves}) => {
+      const d = byId.get(id);
+      return `<div class="menu-row">
+        <button data-action="recipe" data-id="${id}"><img alt="" src="${img(id)}"><span><b>${d.name}</b>${clock(d)}</span></button>
+        ${stepper("item", serves, d.name+"份量", id)}
+        <button class="round" aria-label="移除${d.name}" data-action="remove" data-id="${id}">${icon("close")}</button>
+      </div>`;
+    }).join("")}</div><div class="clear"><button class="plain" data-action="clear">清空菜单</button></div>`;
+  }
+
+  function shoppingList(rows) {
+    return `<p class="hint">相同食材已合并，按个购买的食材向上取整。可勾选已备好的项目，改菜或调整份量后会清除勾选。</p>
+      <div id="progress" role="status">已备好 ${bought.size} / ${rows.length} 项</div>` +
+      [["food", "食材"], ["spice", "调料"]].map(([group, title]) => {
+        const matches = rows.filter(r => r.group === group);
+        if (!matches.length) return "";
+        return `<h3>${title}</h3>${matches.map(r => `<label class="shop-row">
+          <input type="checkbox" value="${r.key}" ${bought.has(r.key) ? "checked" : ""}>
+          <span>${r.name}</span><span>${quantity(r, true)}</span>
+        </label>`).join("")}`;
+      }).join("");
+  }
+
+  function showBasket(tab = view) {
+    const scroll = panel.open && view === tab ? panel.querySelector(".panel-body")?.scrollTop : 0;
+    view = tab;
+    const rows = rowsFor(selected);
+    const menu = tab === "menu";
+    panel.className = "basket";
+    panel.innerHTML = `
+      <div class="panel-head"><h2 id="panel-title">我的菜单</h2>${close("菜单")}</div>
+      <div class="tabs">
+        <button data-action="basket" aria-pressed="${menu}">已选菜品 · ${selected.length}</button>
+        <button data-action="list" aria-pressed="${!menu}">食材清单 · ${rows.length}</button>
+      </div>
+      <div class="panel-body">${selected.length ? (menu ? menuRows() : shoppingList(rows)) :
+        `<div class="empty">${icon("bag")}<strong>还没有选菜</strong>勾选菜品，或按人数搭配一桌。<button class="plain" data-action="close">去选菜</button></div>`}
+      </div>
+      ${selected.length ? `<div class="panel-foot">
+        ${menu ? `<button class="primary" data-action="list">${icon("list")}查看食材清单</button>` :
+          `<button class="primary" data-action="copy">${icon("copy")}复制食材清单</button>`}
+      </div>` : ""}`;
+    if (!panel.open) panel.showModal();
+    panel.querySelector(".panel-body").scrollTop = scroll || 0;
+  }
+
+  panel.addEventListener("change", e => {
+    if (!e.target.matches(".shop-row input")) return;
+    if (e.target.checked) bought.add(e.target.value);
+    else bought.delete(e.target.value);
+    $("#progress").textContent = `已备好 ${bought.size} / ${rowsFor(selected).length} 项`;
+    save();
+  });
+
+  async function copyShopping(button) {
+    const rows = rowsFor(selected);
+    const lines = ["我的菜单", ...selected.map(x => `${byId.get(x.id).name} · ${x.serves} 人份`)];
+    for (const [group, title] of [["food", "食材"], ["spice", "调料"]]) {
+      const list = rows.filter(r => r.group === group);
+      if (list.length) lines.push("", title);
+      for (const r of list) lines.push(`${bought.has(r.key) ? "☑" : "☐"} ${r.name}  ${quantity(r, true)}`);
+    }
+    const text = lines.join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = "清单已复制";
+      setTimeout(() => { button.innerHTML = icon("copy") + "复制食材清单"; }, 1800);
+    } catch {
+      const area = document.createElement("textarea");
+      area.readOnly = true;
+      area.value = text;
+      area.setAttribute("aria-label", "请手动复制清单");
+      button.parentElement.replaceChildren("请手动复制清单", area);
+      area.select();
+    }
+  }
+function changeAmount(button) {
+    const {field, id, diff} = button.dataset;
+    const value = field === "plan" ? guests : field === "recipe" ? portions :
+      field === "item" ? isPicked(+id).serves : people;
+    const n = value + Number(diff);
+    if (!valid(n)) return;
+    if (field === "people") { people = n; sync(); }
+    if (field === "plan") { guests = n; showPlan(); }
+    if (field === "recipe") { portions = n; showRecipe(); }
+    if (field === "item") {
+      isPicked(+id).serves = n;
+      updateMenu(selected);
+    }
+    const match = `[data-field="${field}"][data-id="${id}"]`;
+    const next = $(match + `[data-diff="${diff}"]:enabled`) || $(match + ":enabled");
+    next?.focus({preventScroll: true});
+  }
+
+  document.addEventListener("click", e => {
+    const button = e.target.closest("[data-action]");
+    if (!button) return;
+    const id = Number(button.dataset.id);
+    switch (button.dataset.action) {
+      case "filter": setCategory(button.textContent); break;
+      case "reset": $("#search").value = ""; setCategory("全部"); break;
+      case "step": changeAmount(button); break;
+      case "recipe": openRecipe(id); break;
+      case "plan": guests = people; showPlan(); break;
+      case "shuffle": showPlan(); break;
+      case "apply":
+        people = guests;
+        updateMenu(draft.map(({id, serves}) => ({id, serves})));
+        showBasket("menu");
+        break;
+      case "basket": showBasket("menu"); break;
+      case "list": showBasket("list"); break;
+      case "copy": copyShopping(button); break;
+      case "add":
+      case "remove":
+        if (recipe.open) recipe.close();
+        toggle(id, portions);
+        break;
+      case "portion":
+        isPicked(id).serves = portions;
+        recipe.close();
+        updateMenu(selected);
+        break;
+      case "clear":
+        if (button.dataset.confirm) updateMenu([]);
+        else {
+          button.textContent = "确认清空所有菜品？";
+          button.dataset.confirm = "yes";
+        }
+        break;
+      case "close": button.closest("dialog").close(); break;
+    }
+  });
+
+  for (const dialog of [recipe, panel]) {
+    dialog.addEventListener("click", e => {
+      if (e.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      if (e.clientX < rect.left || e.clientX > rect.right ||
+          e.clientY < rect.top || e.clientY > rect.bottom) dialog.close();
+    });
+  }
+  panel.addEventListener("close", () => { view = ""; });
+  renderGrid();
+  sync();
+})();
