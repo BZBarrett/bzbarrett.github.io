@@ -16,6 +16,10 @@ test("Every dish has directions, quantities and a local photo", () => {
   assert.equal(new Set(dishRecipes.map(d => d.name)).size, byId.size);
   for (const d of dishRecipes) {
     assert.ok(d.name && d.cat && (!d.mins || d.mins > 0) && d.steps.length >= 1 && d.food.length > 0);
+    for (const step of d.steps) {
+      const parts = step.split("【要点】");
+      assert.ok(parts.length <= 2 && parts.every(part => part.trim()), d.name + " has an incomplete step or tip");
+    }
     if (d.id <= 108 || d.url) assert.ok(d.ref && new URL(d.url).protocol === "https:");
     assert.ok(fs.statSync(path.join(base, "images", "dish-menu", d.id + ".webp")).size > 1000);
     for (const [name, n, unit] of [...d.food, ...d.spice]) {

@@ -167,6 +167,14 @@ const rowsFor = items => dishPlanner.shopping(items, byId);
     recipe.scrollTop = 0;
   }
 
+  function renderStep(text) {
+    const marker = "【要点】";
+    const split = text.indexOf(marker);
+    if (split < 0) return `<li>${text}</li>`;
+    return `<li>${text.slice(0, split).trimEnd()}
+      <span class="step-detail"><b>要点</b>${text.slice(split + marker.length)}</span></li>`;
+  }
+
   function showRecipe() {
     const d = byId.get(currentId);
     const rows = dishPlanner.shopping([{id: currentId, serves: portions}], byId);
@@ -197,7 +205,7 @@ const rowsFor = items => dishPlanner.shopping(items, byId);
       <div class="directions">
         ${parts("food", "食材")}${parts("spice", "调料")}
         <h3>制作步骤</h3>
-        <ol>${d.steps.map(s => `<li>${s}</li>`).join("")}</ol>
+        <ol>${d.steps.map(renderStep).join("")}</ol>
         ${d.tip ? `<p class="note"><b>厨房笔记</b>${d.tip}</p>` : ""}
         ${d.url ? `<a class="reference" href="${d.url}" rel="noopener noreferrer" target="_blank">技法参考 · ${d.ref || d.name} ↗</a>` : ""}
       </div>`;
