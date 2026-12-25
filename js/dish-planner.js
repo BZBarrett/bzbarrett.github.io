@@ -3,43 +3,96 @@
 const dishPlanner = (() => {
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
-  function plan(people, cuisine = "中餐") {
-    const large = Math.ceil(people / 2), small = Math.floor(people / 2);
+  function plan(people, cuisine = "中餐", preference = "balanced") {
+    const light = preference === "light";
+    const hearty = preference === "hearty";
+    const quick = preference === "quick";
+    const six = people === 6;
+    // Seven shared plates for six diners. Keep the staple and soup table-sized.
+    const large = six ? 2 : Math.ceil(people / 2);
+    const small = six ? 2 : Math.floor(people / 2);
     const table = [];
-    const add = (choices, serves, role) => table.push({id: pick(choices), serves, role});
+    const has = id => table.some(item => item.id === id);
+    const add = (role, choices, serves) => {
+      const id = pick(choices.filter(id => !has(id)));
+      if (!id) throw new Error("没有可选的" + role);
+      table.push({id, serves, role});
+    };
+
     if (cuisine === "西餐") {
-      add([97, 98, 103, 92], people, "谷薯主食");
-      const fish = [71, 89, 90];
-      const meat = [84, 85, 86, 88];
-      if (people < 3) {
-        add([...fish, ...meat], people, "鱼肉主菜");
-        add([99, 100, 101], people, "深色蔬菜");
-      } else {
-        add(fish, large, "海鲜主菜");
-        add(meat, small, "肉类主菜");
-        add([99, 100], large, "深色蔬菜");
-        add([74, 75, 76, 101, 102], small, "沙拉配菜");
-        if (people >= 5) add([80, 81, 82, 83], 4, "分享汤品");
+      const staples = light ? [98, 103] : quick ? [92, 96, 97, 103] : [97, 98, 103, 92];
+      const fish = light || six ? [89, 71] : [71, 89, 90];
+      const meat = hearty ? [12, 86, 87, 88] : light ? [84, 85] : quick ? [85, 86] : [84, 85, 86, 88];
+      const greens = [99, 100];
+      const salad = light ? [74, 75] : [74, 75, 76, 77];
+      add("谷薯主食", staples, people);
+      if (people <= 2) {
+        add("鱼肉主菜", hearty ? meat : [...fish, ...meat], people);
+        add("深色蔬菜", greens, people);
+        return table;
       }
+
+      add("海鲜主菜", fish, large);
+      add("肉类主菜", meat, small);
+      if (hearty) add("禽肉主菜", [84, 85], 2);
+      if (six && !light) add("贝类主菜", [90], 2);
+      add("深色蔬菜", greens, large);
+      if (!hearty || six) add("沙拉配菜", salad, small);
+      if (six) {
+        if (!hearty) add("烤蔬菜", [99, 100, 102], 2);
+        if (light) add("炖蔬菜", [101], 2);
+        add("开胃前菜", light ? [73, 74, 75] : [72, 73, 78], 2);
+      }
+      if (people >= 5) add("分享汤品", light ? [83] : quick ? [82] : [80, 81, 82, 83], six ? 6 : 4);
       return table;
     }
-    add([20, 66, 66, 21, 68], people, "谷薯主食");
-    const main = [31, 32, 35, 36, 37, 40, 41, 42, 58];
-    if (people < 3) {
-      add([...main, 57, 10], people, "鱼肉蛋豆");
-      const greens = table[1].id === 57 ? [47, 49, 52] : [47, 48, 49, 51, 52];
-      add(greens.filter(id => !(id === 47 && table[1].id === 35)), people, "深色蔬菜");
+
+    const staples = light ? [66, 68, 21] : quick ? [19, 21, 43] : [20, 66, 21, 68];
+    const fish = light ? [38, 40, 41] : [13, 14, 38, 40, 41, 42];
+    const chicken = quick ? [9] : light ? [31, 32] : [8, 9, 31, 32, 33];
+    const meat = quick ? [1, 4, 35, 36, 37] : [1, 5, 6, 11, 27, 35, 36, 37];
+    const signature = [2, 3, 5, 6, 26, 27, 30];
+    const greens = () => [47, 48, 49, 51, 52].filter(id =>
+      !(id === 47 && has(35)) && !(id === 48 && (has(31) || has(57))) &&
+      !(id === 51 && has(48)) && !(id === 48 && has(51)));
+    add("谷薯主食", staples, people);
+    if (people <= 2) {
+      const mains = light ? [31, 32, 40, 41, 57, 59] : hearty ? [...signature, 8, 11, 36] :
+        [...chicken, ...meat, 40, 41, 42, 57, 58, 10];
+      add(hearty ? "招牌硬菜" : "鱼肉蛋豆", mains, people);
+      add("深色蔬菜", greens(), people);
+      return table;
+    }
+
+    if (hearty) {
+      add("招牌硬菜", signature, large);
+      add("牛肉主菜", [11, 35, 36, 37], small);
+      add("海鲜主菜", fish, 2);
+      if (six) add("鸡肉主菜", chicken, 2);
+    } else if (six) {
+      add("鸡肉主菜", chicken, 2);
+      add("海鲜主菜", fish, 2);
+      if (!light) add("猪牛主菜", meat, 2);
     } else {
-      add(main, large, "鱼禽瘦肉");
-      add(table[1].id === 58 ? [57] : [10, 29, 57, 59], small, "豆腐或蛋");
-      add([49, 52, ...(table[1].id === 35 ? [] : [47]), ...(table[2].id === 57 ? [] : [51])], large, "深色蔬菜");
-      add([46, 50, 53, 56], small, "时令蔬菜");
-      if (people >= 5) {
-        const ids = table.map(item => item.id);
-        add([60, 61, 63, 64].filter(id =>
-          !(id === 60 && ids.includes(10)) && !(id === 64 && ids.includes(21))
-        ), 4, "分享汤羹");
-      }
+      add("鱼禽瘦肉", light ? [31, 32, 40, 41] : [...chicken, 35, 36, 37, 40, 41, 42, 58], large);
+    }
+    if (!hearty || six) {
+      const eggs = has(58) ? [57] : light || hearty ? [57, 59] : [10, 29, 57, 59];
+      add("豆腐或蛋", has(31) ? [59] : eggs, small);
+    }
+    add("深色蔬菜", greens(), large);
+    if (!hearty || six) {
+      add("时令蔬菜", light ? [46, 50] : [46, 50, 53, 56], small);
+    }
+    if (six && !hearty) {
+      if (light) add("爽口时蔬", [46, 50], 2);
+      add(has(46) ? "时令蔬菜" : "凉拌小菜", has(46) ? greens() : [46], 2);
+    }
+    if (people >= 5) {
+      const soups = hearty ? [60, 61, 62, 63, 65] : [60, 61, 63, 64];
+      add("分享汤羹", soups.filter(id =>
+        !(id === 60 && has(10)) && !(id === 64 && has(21))
+      ), six ? 6 : 4);
     }
     return table;
   }

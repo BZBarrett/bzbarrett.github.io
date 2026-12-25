@@ -137,7 +137,18 @@ dialog[open] {display: flex; flex-direction: column; animation: appear .18s ease
 .panel-foot .primary, .panel-foot textarea {width: 100%}
 .round {background: var(--paper); color: #635344}
 .panel-head h2 {font-size: 26px}
-.plan-settings {justify-content: space-between; margin-bottom: 18px}
+.plan-settings {justify-content: space-between; margin-bottom: 14px}
+.plan-count {margin: 0 auto 0 14px; color: var(--muted); font-size: 14px}
+.preferences {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px}
+.preferences button {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 42px; border: 1px solid var(--line); background: var(--paper);
+  border-radius: 12px; font-size: 14px; font-weight: 600;
+}
+.preferences button:hover {border-color: var(--red)}
+.preferences button[aria-pressed=true] {background: var(--red); color: white; border-color: var(--red)}
+.plan-hint {margin: 10px 0 16px; font-size: 14px; color: #67594e}
+.plan .panel-head, .plan .panel-foot {flex: none}
 .suggestions {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px}
 .suggestions button {text-align: left; border-radius: 14px; border: 1px solid var(--line); overflow: hidden}
 .suggestions button:hover {border-color: var(--red)}
@@ -145,6 +156,10 @@ dialog[open] {display: flex; flex-direction: column; animation: appear .18s ease
 .suggestions span {display: grid; padding: 10px 12px 13px; gap: 3px}
 .suggestions small {color: var(--muted); font-size: 12px}
 .suggestions b {font-size: 16px}
+@media (min-width: 761px) {
+  .suggestions:has(> :nth-child(9)) img {height: clamp(82px, 10dvh, 115px)}
+  .suggestions:has(> :nth-child(9)) span {padding-block: 6px 8px; gap: 1px}
+}
 .note {padding: 16px 19px; border-radius: 13px; background: #faf2e4; line-height: 1.8; font-size: 14px; color: #664934; margin-top: 22px;}
 .note b {display: block; margin-bottom: 3px; color: var(--red)}
 .note a {white-space: normal; text-decoration-color: #b19278}
@@ -286,6 +301,10 @@ dialog[open] {display: flex; flex-direction: column; animation: appear .18s ease
   .tabs {margin: 0 17px; gap: 22px}
   .note {margin-top: 14px; padding: 12px 14px; font-size: 13px}
   .plan-settings {margin-bottom: 13px}
+  .preferences {grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px}
+  .preferences button {min-height: 39px}
+  .plan-count {font-size: 12px; margin-left: 9px}
+  .plan-hint {font-size: 13px; margin: 9px 0 12px}
   .plan {max-height: 94dvh; width: 95%; border-radius: 18px}
   .basket {border-radius: 0}
   .menu-row img {width: 48px; height: 48px}

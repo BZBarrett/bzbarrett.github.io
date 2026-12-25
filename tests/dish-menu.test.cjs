@@ -28,17 +28,59 @@ test("Every dish has directions, quantities and a local photo", () => {
   }
 });
 
-test("The table splits each food group across 1–6 guests", () => {
+const preferences = ["balanced", "light", "hearty", "quick"];
+const dishCounts = [0, 3, 3, 5, 5, 6, 9];
+const mains = new Set(["猪肉", "鸡肉", "牛肉", "海鲜", "主菜"]);
+
+test("All preferences build distinct dishes within each cuisine for 1–6 guests", () => {
+  for (const cuisine of ["中餐", "西餐"]) {
+    for (const preference of preferences) {
+      for (let people = 1; people <= 6; people++) {
+        for (let i = 0; i < 60; i++) {
+          const items = dishPlanner.plan(people, cuisine, preference);
+          assert.equal(items.length, dishCounts[people]);
+          assert.equal(new Set(items.map(x => x.id)).size, items.length);
+          assert.ok(items.every(x => byId.get(x.id).cuisine === cuisine && x.serves > 0 && x.serves <= people));
+          assert.equal(items[0].role, "谷薯主食");
+          assert.equal(items[0].serves, people);
+          assert.ok(items.some(x => x.role === "深色蔬菜"));
+          assert.equal(items.filter(x => x.role.startsWith("分享汤")).length, people >= 5 ? 1 : 0);
+          const recipes = items.map(x => byId.get(x.id));
+          if (preference === "quick") assert.ok(recipes.every(d => d.mins && d.mins <= 30));
+          if (preference === "light") {
+            assert.ok(recipes.every(d => !d.spice.some(row => row[3] === "*")));
+            assert.ok(recipes.every(d => !["牛肉", "猪肉"].includes(d.cat)));
+          }
+          if (preference === "hearty") {
+            const count = recipes.filter(d => mains.has(d.cat)).length;
+            assert.ok(count >= (people === 6 ? 4 : people > 2 ? 3 : 1));
+          }
+          if (people === 6) {
+            assert.equal(items.at(-1).serves, 6);
+            assert.ok(items.slice(1, -1).every(x => x.serves === 2));
+            assert.ok(dishPlanner.shopping(items, byId, true).every(r => r.amount + r.extra + r.oil > 0));
+          }
+        }
+      }
+    }
+  }
+});
+
+test("Default menus split smaller tables between food groups and add shared plates for six", () => {
   for (let people = 1; people <= 6; people++) {
-    for (let i = 0; i < 60; i++) {
-      const items = dishPlanner.plan(people);
-      assert.equal(new Set(items.map(x => x.id)).size, items.length);
-      assert.ok(items.every(x => byId.has(x.id) && x.serves > 0 && x.serves <= people));
-      const portions = labels => items.filter(x => labels.includes(x.role)).reduce((sum, x) => sum + x.serves, 0);
-      assert.equal(portions(["谷薯主食"]), people);
+    const items = dishPlanner.plan(people);
+    assert.equal(items.length, dishCounts[people]);
+    if (people === 6) {
+      assert.equal(items.filter(x => mains.has(byId.get(x.id).cat)).length, 3);
+      assert.ok(items.some(x => x.role === "豆腐或蛋"));
+      assert.equal(items.filter(x => ["时蔬", "凉菜"].includes(byId.get(x.id).cat)).length, 3);
+    } else {
+      const portions = labels => items.filter(x => labels.includes(x.role)).reduce((n, x) => n + x.serves, 0);
       assert.equal(portions(["深色蔬菜", "时令蔬菜"]), people);
       assert.equal(portions(["鱼肉蛋豆", "鱼禽瘦肉", "豆腐或蛋"]), people);
-      assert.equal(items.length, people < 3 ? 3 : people < 5 ? 5 : 6);
+      const western = dishPlanner.plan(people, "西餐");
+      assert.equal(western.filter(x => x.role.endsWith("主菜")).reduce((n, x) => n + x.serves, 0), people);
+      assert.equal(western.filter(x => ["深色蔬菜", "沙拉配菜"].includes(x.role)).reduce((n, x) => n + x.serves, 0), people);
     }
   }
 });
@@ -55,21 +97,6 @@ test("Shopping combines quantities, rounds after summing and accounts for split 
     .find(x => x.name === "食用油");
   assert.equal(oil.oil, 500);
   assert.equal(oil.amount, 24);
-});
-
-
-test("Western menus share portions and never draw from the Chinese catalog", () => {
-  for (let n = 1; n <= 6; n++) {
-    for (let i = 0; i < 50; i++) {
-      const items = dishPlanner.plan(n, "西餐");
-      assert.equal(items.length, n <= 2 ? 3 : n <= 4 ? 5 : 6);
-      assert.equal(new Set(items.map(x => x.id)).size, items.length);
-      assert.ok(items.every(x => byId.get(x.id).cuisine === "西餐"));
-      assert.equal(items[0].serves, n);
-      assert.equal(items.filter(x => x.role.endsWith("主菜")).reduce((s, x) => s+x.serves, 0), n);
-      assert.equal(items.filter(x => ["深色蔬菜","沙拉配菜"].includes(x.role)).reduce((s, x) => s+x.serves, 0), n);
-    }
-  }
 });
 
 test("Ingredient totals span both cuisines", () => {

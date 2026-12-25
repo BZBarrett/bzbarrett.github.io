@@ -13,8 +13,19 @@
   }
   let byId = new Map(dishRecipes.map(d => [d.id, d]));
   let cuisine = "中餐";
+  const preferences = {
+    balanced: {label: "均衡搭配", hint: "主菜搭配深色蔬菜，兼顾荤素和主食。"},
+    light: {label: "健康清淡", hint: "优先选鱼禽、时蔬和清爽的做法，避开油炸菜。"},
+    hearty: {label: "硬菜为主", hint: "优先选肉类大菜，三人起搭配多道荤菜和时蔬。"},
+    quick: {label: "快手家常", hint: "优先选预计用时不超过 30 分钟的单道菜。"}
+  };
+  let preference = "balanced";
   const key = "barrett.dish-menu.v1";
   const icons = {
+    balanced: '<path d="M3 12h18a9 9 0 0 1-18 0Zm5 9h8M6 12a4 4 0 0 1 7-3m-1 3a5 5 0 0 1 7-4M9 4l1 2M15 3l-1 2"/>',
+    light: '<path d="M20 3C14 7 5 3 5 13a6 6 0 0 0 6 6c9 0 10-10 9-16ZM3 21l12-11"/>',
+    hearty: '<path d="M8 14C5 9 10 4 15 3a5 5 0 0 1 6 6c-1 5-6 10-11 7Zm0 0-3 3a2 2 0 1 0-2 3 2 2 0 1 0 4-1l3-3M12 8l3 3"/>',
+    quick: '<circle cx="13" cy="13" r="8"/><path d="M11 2h4m-2 0v3m0 4v4l3 2M2 8h2m-3 5h2m-1 5h2"/>',
     search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
     bag: '<path d="M4 8h16l1 12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM8 10V7a4 4 0 0 1 8 0v3"/>',
     dice: '<g transform="rotate(-14,12,12)"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" stroke-width="2.7"/></g>',
@@ -40,6 +51,7 @@
     if (data && valid(data.people) && Array.isArray(data.selected)) {
       people = data.people;
       if (data.cuisine === "西餐") cuisine = data.cuisine;
+      if (Object.hasOwn(preferences, data.preference)) preference = data.preference;
       selected = data.selected.filter(x => byId.has(x.id) && valid(x.serves))
         .map(({id, serves}) => ({id, serves}));
       bought = new Set(data.bought || []);
@@ -62,7 +74,7 @@
 
   function save() {
     try {
-      localStorage.setItem(key, JSON.stringify({people, cuisine, selected, bought: [...bought]}));
+      localStorage.setItem(key, JSON.stringify({people, cuisine, preference, selected, bought: [...bought]}));
     } catch { /* No account or remote state is required. */ }
   }
 
@@ -98,7 +110,7 @@
       button.setAttribute("aria-pressed", button.dataset.cuisine === cuisine);
     });
     $("#catalog-title").textContent = western ? "西式菜谱" : "中式菜谱";
-    $(".hero p").textContent = western ? "从开胃前菜到餐后甜点，配一桌西式佳肴。" : "选好用餐人数，搭配一桌有荤有素的家常菜。";
+    $(".hero p").textContent = western ? "按人数和口味偏好，配一桌西式佳肴。" : "按人数和口味偏好，配一桌家常菜。";
     const names = western
       ? ["前菜", "沙拉", "汤品", "主菜", "意面", "主食", "配菜", "早餐", "甜品"]
       : ["猪肉", "鸡肉", "牛肉", "海鲜", "时蔬", "蛋豆", "凉菜", "汤羹", "主食", "甜品"];
@@ -211,26 +223,33 @@ const rowsFor = items => dishPlanner.shopping(items, byId);
       </div>`;
   }
 
-  function showPlan(reroll = true) {
+  function showPlan() {
     const last = draft.map(d => d.id).join();
-    if (reroll) {
-      for (let i = 0; i < 6; i++) {
-        draft = dishPlanner.plan(guests, cuisine);
-        if (draft.map(d => d.id).join() !== last) break;
-      }
+    for (let i = 0; i < 6; i++) {
+      draft = dishPlanner.plan(guests, cuisine, preference);
+      if (draft.map(d => d.id).join() !== last) break;
     }
+    const soups = guests >= 5 ? 1 : 0;
+    const summary = `${draft.length - 1 - soups} 道菜${soups ? " · 1 汤" : ""} · 1 主食`;
     view = "plan";
     panel.className = "plan";
     panel.innerHTML = `
-      <div class="panel-head"><h2 id="panel-title">${cuisine}搭配</h2>${close("配餐")}</div>
+      <div class="panel-head"><h2 id="panel-title">${cuisine}搭配</h2><span class="plan-count" role="status">${summary}</span>${close("配餐")}</div>
       <div class="panel-body">
         <div class="plan-settings">${stepper("plan", guests)}<button class="plain" data-action="shuffle">${icon("refresh")}换一桌</button></div>
+        <div class="preferences" role="group" aria-label="配餐偏好">
+          ${Object.entries(preferences).map(([key, item]) => `
+            <button data-action="preference" data-preference="${key}" aria-pressed="${preference === key}">
+              ${icon(key)}${item.label}
+            </button>`).join("")}
+        </div>
+        <p class="plan-hint">${preferences[preference].hint}</p>
         <div class="suggestions">${draft.map(x => `
           <button data-id="${x.id}" data-action="recipe">
             <img src="${img(x.id)}" alt=""><span><small>${x.role} · ${x.serves} 人份</small><b>${byId.get(x.id).name}</b></span>
           </button>`).join("")}
         </div>
-        <p class="note"><b>这一桌怎么搭</b>用谷物或薯类做主食，配深色蔬菜和鱼、肉、蛋或豆制品。${guests > 2 ? "同类菜分摊份量，大家一起吃。" : ""}可按食量和忌口增减。<a href="https://dg.cnsoc.org/article/04/J4-AsD_DR3OLQMnHG0-jZA.html" target="_blank" rel="noopener noreferrer">参考《中国居民膳食指南》↗</a></p>
+        <p class="note"><b>份量怎么分</b>${guests === 6 ? "七道菜各做两人份，主食和汤各做六人份，全桌分享。" : guests > 2 ? "主食按人数准备，各道菜按标注的份量做，全桌分享。" : "每道菜都按用餐人数准备。"}选用后可以在「我的菜单」里调整份量。<a href="https://dg.cnsoc.org/article/04/J4-AsD_DR3OLQMnHG0-jZA.html" target="_blank" rel="noopener noreferrer">参考《中国居民膳食指南》↗</a></p>
       </div>
       <div class="panel-foot"><button class="primary" data-action="apply">${icon("check")}${selected.length ? "用这桌替换已选菜单" : "选用这桌菜单"}</button></div>`;
     if (!panel.open) panel.showModal();
@@ -351,7 +370,18 @@ function changeAmount(button) {
       case "step": changeAmount(button); break;
       case "recipe": openRecipe(id); break;
       case "plan": guests = people; showPlan(); break;
-      case "shuffle": showPlan(); break;
+      case "preference":
+        if (button.dataset.preference !== preference) {
+          preference = button.dataset.preference;
+          save();
+          showPlan();
+          panel.querySelector('[aria-pressed="true"]').focus({preventScroll: true});
+        }
+        break;
+      case "shuffle":
+        showPlan();
+        panel.querySelector('[data-action="shuffle"]').focus({preventScroll: true});
+        break;
       case "apply":
         people = guests;
         updateMenu(draft.map(({id, serves}) => ({id, serves})));
