@@ -495,3 +495,51 @@ html[data-cuisine="西餐"] #categories button:hover {border-color: #82936b}
   #stock-options {flex: none}
   #pantry .panel-foot {position: sticky; bottom: 0; background: #fffefa}
 }
+/* Ingredient amounts and the shopping balance */
+#stock-picked {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; max-height: min(175px,22dvh); overflow: auto; padding: 3px}
+.stock-entry, .stock-entry label {display: flex; align-items: center; gap: 6px}
+.stock-entry {background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 4px 6px 4px 12px; font-size: 14px}
+.stock-entry label {flex: 1}
+.stock-entry input {margin-left: auto; min-width: 0; width: 84px; padding: 5px; border: 1px solid #d5cabb; border-radius: 8px; text-align: right; background: white; font-size: 16px}
+.stock-entry input:invalid {border-color: #c7251d}
+.stock-entry button {padding: 6px; color: var(--muted)}
+.supply-group h3 {color: var(--ink); font-size: 16px}
+.need h3, .need .shop-row span:last-child {color: var(--red)}
+.have h3, .have svg {color: #486840}
+.shop-row small {display: block; font-size: 12px; color: var(--muted); margin-top: 3px}
+.shop-row span:nth-child(2) {flex: 1; min-width: 0}
+.shop-row span:last-child {max-width: 44%}
+div.shop-row {cursor: default}
+.shop-row:has(:checked) span {text-decoration: none; color: #486840}
+.export-needed {width: 100%; font-size: 14px; height: 41px}
+.share-kinds {display: flex; margin: 0 24px 13px; padding: 4px; background: var(--paper); border-radius: 13px; gap: 3px; flex: none}
+.share-kinds button {flex: 1; font-size: 14px; padding: 8px 0; border-radius: 10px; font-weight: 600}
+.share-kinds [aria-pressed=true] {background: var(--red); color: white}
+#share .use-shared {width: 100%; margin-top: 4px}
+#share .poster-body {min-height: 80px; overflow: auto}
+#poster {height: min(49dvh,610px); -webkit-touch-callout: default}
+#pager:not([hidden]) {position: sticky; bottom: -15px; background: #eee8defa}
+#photo-view {width: min(96%,640px); max-height: 95dvh; overflow: auto}
+#photo-view .panel-head {position: sticky; top: 0; background: #fffefa; font-size: 14px}
+#full-image {width: 100%; height: auto; -webkit-touch-callout: default}
+@media (max-width: 621px) {
+  #stock-picked {grid-template-columns: 1fr; max-height: min(152px,20dvh)}
+  .stock-entry {padding-block: 3px}
+  .stock-entry input {width: 100px}
+  .stock-controls .hint {font-size: 12px}
+  .share-kinds {margin: 0 12px 9px}
+  #share .share-actions > * {min-width: 0; font-size: 13px}
+  #share .panel-foot {padding-block: 10px max(10px,env(safe-area-inset-bottom))}
+  #share-hint {font-size: 12px}
+  #poster {height: auto; max-height: 44dvh}
+  #share:has(#pager:not([hidden])) #poster {max-height: 40dvh}
+  .poster-body {padding: 10px}
+}
+@media (max-width: 380px) {
+  #share .share-actions svg {display: none}
+}
+@media (max-height: 660px) {
+  #share {overflow: auto}
+  #share .poster-body {flex: none}
+  #poster {max-height: 34dvh}
+}

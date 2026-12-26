@@ -17,19 +17,20 @@ const dishPlanner = (() => {
       (id === a && used.has(b)) || (id === b && used.has(a))));
   }
 
-  function alternatives(table, item) {
-    return available(item.choices, table.filter(x => x.id !== item.id)).filter(id => id !== item.id);
+  function alternatives(table, item, stock) {
+    return available(item.choices, table.filter(x => x.id !== item.id)).filter(id =>
+      id !== item.id && (!stock || assess(table.map(x => x === item ? {...x, id} : x), stock)));
   }
 
   // Try the most constrained plates first. Recheck the remaining choices
   // after every swap. Never move an old dish into another place on the table.
-  function shuffle(table, locked = new Set(), onlyId, matches) {
+  function shuffle(table, locked = new Set(), onlyId, matches, stock) {
     const next = table.slice();
     const original = new Set(table.map(x => x.id));
     const pending = table.filter(x => !locked.has(x.id) && (onlyId === undefined || x.id === onlyId));
     while (pending.length) {
       const options = pending.map(item => ({
-        item, ids: alternatives(next, item).filter(id => !original.has(id))
+        item, ids: alternatives(next, item, stock).filter(id => !original.has(id))
       })).filter(x => x.ids.length);
       if (!options.length) break;
       const min = Math.min(...options.map(x => x.ids.length));
@@ -133,21 +134,24 @@ const dishPlanner = (() => {
     return table;
   }
 
-  // Pantry matching is by ingredient, not weight. Water, optional garnishes
-  // and the separate seasoning list don't determine whether a dish qualifies.
+  // Filter by required ingredients. Seasonings with a recorded quantity also
+  // participate in the stock check, but optional garnishes never block a dish.
   function ingredients(dish) {
     return [...new Set(dish.food.filter(([name, , , flag]) => name !== "水" && flag !== "?")
       .map(([name]) => ["鸡蛋清", "鸡蛋黄"].includes(name) ? "鸡蛋" : name))];
   }
 
-  function matches(dishes, pantry, allowShopping) {
+  function matches(dishes, pantry, allowShopping, stock, serves = 2) {
     const result = new Map();
     for (const dish of dishes) {
       const names = ingredients(dish);
-      const missing = names.filter(n => !pantry.has(n));
+      const missing = names.filter(n => !pantry.has(n) || stock?.amounts.get(n) === 0);
       const hits = names.length - missing.length;
       if (hits && (!missing.length || (allowShopping && missing.length <= 2))) {
-        result.set(dish.id, {missing, hits});
+        if (stock) {
+          const match = assess([{id:dish.id, serves}], stock);
+          if (match) result.set(dish.id, match.get(dish.id));
+        } else result.set(dish.id, {missing, hits});
       }
     }
     return result;
@@ -165,7 +169,7 @@ const dishPlanner = (() => {
 
   // Inventory menus can be smaller than a regular table. Work from the
   // actual catalog so newly synced recipes also participate in suggestions.
-  function pantryPlan(people, cuisine, preference, dishes, matches) {
+  function pantryPlan(people, cuisine, preference, dishes, matches, stock) {
     const limit = people <= 2 ? 3 : people <= 4 ? 5 : people === 5 ? 6 : 9;
     const light = new Set([10, 14, 20, 21, 31, 32, 38, 40, 41, 46, 47, 48, 49, 50, 51, 52,
       57, 58, 59, 60, 61, 63, 64, 66, 68, 71, 72, 73, 74, 75, 76, 77, 81, 83, 84, 85, 89,
@@ -183,14 +187,51 @@ const dishPlanner = (() => {
       if (!groups.has(role)) groups.set(role, []);
       groups.get(role).push(d.id);
     }
-    const table = [];
+    let table = [];
+    const portioned = items => items.map(x => {
+      const same = items.filter(y => y.role === x.role);
+      const share = Math.floor(people / same.length) + (same.indexOf(x) < people % same.length ? 1 : 0);
+      return {...x, serves:Math.max(people === 6 ? 2 : 1, share)};
+    });
+    // A single dish may not feed everyone, while two or three smaller
+    // plates can. Reserve a whole group only if the combined totals fit.
+    function sharedGroup(role, choices) {
+      const max = Math.min(people, 3, limit - table.length, slots.filter(r => r === role).length);
+      for (let size = 2; size <= max; size++) {
+        const tryPlate = (group) => {
+          if (group.length === size) return group;
+          const serves = Math.floor(people / size) + (group.length < people % size ? 1 : 0);
+          for (const id of available(choices, [...table, ...group])) {
+            const next = [...group, {id, role, choices, serves}];
+            if (!assess([...table, ...next], {...stock, allowShopping:false})) continue;
+            const complete = tryPlate(next);
+            if (complete) return complete;
+          }
+        };
+        const result = tryPlate([]);
+        if (result) return result;
+      }
+      return [];
+    }
     const add = (role, maxMissing) => {
       if (table.length === limit) return;
       const choices = groups.get(role) || [];
-      const candidates = available(choices, table).filter(id => matches.get(id).missing.length <= maxMissing);
-      if (!candidates.length) return;
-      const id = chooseMatch(candidates, matches);
-      table.push({id, role, choices, serves: people});
+      const ranks = new Map();
+      const candidates = available(choices, table).filter(id => {
+        const checks = stock && assess(portioned([...table, {id, role, choices}]), stock);
+        if (stock && !checks) return false;
+        const match = stock ? checks.get(id) : matches.get(id);
+        ranks.set(id, match);
+        return match.missing.length <= maxMissing;
+      });
+      if (!candidates.length) {
+        if (stock && !maxMissing && choices.length > 1 && !table.some(x => x.role === role)) {
+          table.push(...sharedGroup(role, choices));
+        }
+        return;
+      }
+      const id = chooseMatch(candidates, ranks);
+      table = portioned([...table, {id, role, choices}]);
     };
     const order = preference === "hearty" ? ["主菜", "主菜", "主菜", "蔬菜配菜", "主菜", "蛋豆", "蔬菜配菜"] :
       ["主菜", "蔬菜配菜", "蛋豆", "蔬菜配菜", "主菜", "主菜", "蔬菜配菜"];
@@ -205,14 +246,57 @@ const dishPlanner = (() => {
         if (table.filter(item => item.role === role).length < count) add(role, missing);
       }
     }
-    // Split servings within a group, with a full portion for a lone dish.
-    for (const role of groups.keys()) {
-      const same = table.filter(x => x.role === role);
-      same.forEach((x, i) => {
-        x.serves = Math.max(people === 6 ? 2 : 1, Math.floor(people / same.length) + (i < people % same.length ? 1 : 0));
-      });
-    }
     return table;
+  }
+
+  const rounded = n => Math.round(n * 1e6) / 1e6;
+  function supply(row, stock) {
+    if (row.name === "水") return Infinity;
+    if (!stock.pantry.has(row.name)) return 0;
+    return stock.amounts.get(row.name) ?? Infinity;
+  }
+
+  // Compare cumulative totals so two recipes cannot reserve the same egg,
+  // and the whites and yolks or shared frying oil are counted just once.
+  function assess(table, stock) {
+    const result = new Map(), totals = new Map();
+    const prefix = [];
+    for (const item of table) {
+      prefix.push(item);
+      const missing = [];
+      for (const row of shopping(prefix, stock.byId, true)) {
+        const total = rounded(row.amount + row.oil);
+        const previous = totals.get(row.key) || 0;
+        totals.set(row.key, total);
+        if (row.group === "spice" && !stock.amounts.has(row.name)) continue;
+        const shortage = rounded(total - Math.max(previous, supply(row, stock)));
+        if (shortage > 0) missing.push(row.name + " " + amount({...row, amount:shortage, extra:0, oil:0}));
+      }
+      if (missing.length > (stock.allowShopping ? 2 : 0)) return null;
+      const hits = ingredients(stock.byId.get(item.id)).filter(n =>
+        stock.pantry.has(n) && stock.amounts.get(n) !== 0).length;
+      result.set(item.id, {missing, hits});
+    }
+    return result;
+  }
+
+  function stockList(rows, stock, bought = new Set()) {
+    const need = [], have = [], optional = [];
+    for (const row of rows) {
+      const total = rounded(row.amount + row.oil);
+      const inventory = supply(row, stock);
+      const used = Math.min(total, inventory);
+      const gap = rounded(total - used);
+      const base = {...row, total, inventory, used, extra:0, oil:0, frying:row.oil};
+      if (row.extra) optional.push({...base, amount:row.extra});
+      if (gap > 0 && bought.has(row.key)) {
+        have.push({...base, amount:total, marked:true});
+      } else {
+        if (used > 0) have.push({...base, amount:used});
+        if (gap > 0) need.push({...base, amount:gap});
+      }
+    }
+    return {need, have, optional};
   }
 
   // Keep optional ingredients separate from the required quantities.
@@ -259,5 +343,16 @@ const dishPlanner = (() => {
       row.oil && fmt(row.oil) + "（备炸油）"
     ].filter(Boolean).join(" + ");
   }
-  return {plan, alternatives, shuffle, shopping, amount, ingredients, matches, pantryRank, pantryPlan};
+  // Keep technique notes with their original block, after its numbered actions.
+  function directions(steps) {
+    return steps.flatMap(step => {
+      const [body, ...detail] = step.split("【要点】");
+      const actions = body.trim().match(/[^。；]*[。；]|[^。；]+$/gu) || [];
+      if (!actions.length) return [step];
+      if (detail.length) actions[actions.length - 1] += " 【要点】" + detail.join("【要点】");
+      return actions;
+    });
+  }
+
+  return {plan, alternatives, shuffle, shopping, amount, ingredients, matches, pantryRank, pantryPlan, assess, stockList, directions};
 })();

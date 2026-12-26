@@ -207,3 +207,63 @@ test("Pantry results favor ready dishes and never fill an empty table with unrel
   assert.equal(table.map(x => x.id).sort((a,b) => a-b).join(","), "10,20,47");
   assert.equal(dishPlanner.pantryPlan(6, "中餐", "balanced", dishRecipes, new Map()).length, 0);
 });
+function supplies(amounts, allowShopping = false) {
+  return {byId, pantry:new Set(Object.keys(amounts)), amounts:new Map(Object.entries(amounts)), allowShopping};
+}
+
+test("Shared stock is checked across dishes, not reserved twice, and never deducted by a preview", () => {
+  const table = [{id:10, serves:2}, {id:59, serves:2}];
+  const stock = supplies({"番茄":300, "鸡蛋":4});
+  assert.ok(table.every(x => dishPlanner.assess([x], stock)));
+  assert.equal(dishPlanner.assess(table, stock), null);
+  stock.allowShopping = true;
+  assert.equal(dishPlanner.assess(table, stock).get(59).missing.join(), "鸡蛋 2 个");
+  const rows = dishPlanner.shopping(table, byId, true);
+  const {need,have,optional} = dishPlanner.stockList(rows,stock);
+  assert.equal(need.find(x => x.name === "鸡蛋").amount, 2);
+  assert.equal(have.find(x => x.name === "鸡蛋").amount, 4);
+  assert.equal(stock.amounts.get("鸡蛋"),4);
+  assert.ok(!need.some(x=>x.name === "水" || x.name === "番茄" || x.name === "白糖"));
+  assert.ok(optional.some(x=>x.name === "白糖"));
+  const checked = dishPlanner.stockList(rows,stock,new Set(["鸡蛋-个"]));
+  assert.ok(!checked.need.some(x=>x.name === "鸡蛋"));
+  assert.equal(checked.have.find(x=>x.name === "鸡蛋").amount,6);
+});
+
+test("Per-serving filters account for measured seasonings and optional quantities", () => {
+  const stock = supplies({"鸡蛋":3, "番茄":300, "盐":1.5});
+  const catalog = [byId.get(10)];
+  const match = n => dishPlanner.matches(catalog, stock.pantry, stock.allowShopping, stock, n).has(10);
+  assert.ok(match(2));
+  assert.ok(!match(3));
+  stock.amounts.set("盐",0);
+  assert.ok(!match(2));
+  stock.amounts.delete("盐");
+  stock.amounts.delete("番茄");
+  assert.ok(match(2));
+  stock.amounts.set("鸡蛋",0);
+  assert.ok(!match(2));
+});
+
+test("Strict planning fits multiple partial portions and checks swaps against locked stock", () => {
+  const stock = supplies({"西兰花":340, "黄瓜":320, "鸡蛋":3, "番茄":300, "虾仁":120});
+  const matches = dishPlanner.matches(dishRecipes,stock.pantry,false,stock,1);
+  const four = dishPlanner.pantryPlan(4,"中餐","balanced",dishRecipes,matches,stock);
+  assert.ok(four.some(x=>x.id===47 && x.serves===2));
+  assert.ok(four.some(x=>x.id===46 && x.serves===2));
+  assert.ok(dishPlanner.assess(four, stock));
+  const table = [{id:10,serves:2,choices:[10]}, {id:47,serves:2,choices:[47,59,46]}];
+  const next = dishPlanner.shuffle(table, new Set([10]), 47, matches, stock);
+  assert.equal(next[0].id,10);
+  assert.equal(next[1].id,46);
+  assert.ok(dishPlanner.assess(next,stock));
+});
+
+test("Long instructions and their cooking notes retain the original order without a step limit", () => {
+  for (const d of dishRecipes) {
+    const expanded = dishPlanner.directions(d.steps);
+    assert.equal(expanded.join("").replaceAll(" ", ""), d.steps.join("").replaceAll(" ", ""));
+  }
+  assert.ok(dishPlanner.directions(byId.get(10).steps).length > 4);
+  assert.equal(dishPlanner.directions(Array(22).fill("第一句。第二句。 【要点】保留。")).length,44);
+});

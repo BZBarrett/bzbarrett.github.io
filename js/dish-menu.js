@@ -52,7 +52,8 @@
 
   const valid = n => Number.isInteger(n) && n > 0 && n <= 6;
   let people = 2, selected = [], bought = new Set();
-  let pantry = new Set(), allowShopping = false;
+  let pantry = new Set(), amounts = new Map(), allowShopping = false;
+  const inventory = () => ({pantry, amounts, allowShopping, byId});
   try {
     const data = JSON.parse(localStorage.getItem(key));
     if (data && valid(data.people) && Array.isArray(data.selected)) {
@@ -63,6 +64,8 @@
         .map(({id, serves}) => ({id, serves}));
       bought = new Set(data.bought || []);
       if (Array.isArray(data.pantry)) pantry = new Set(data.pantry);
+      amounts = new Map(Object.entries(data.amounts || {}).filter(([name,n]) =>
+        pantry.has(name) && Number.isFinite(n) && n >= 0));
       allowShopping = data.allowShopping === true;
     }
   } catch { /* Keep working when storage is unavailable. */ }
@@ -84,7 +87,8 @@
 
   function save() {
     try {
-      localStorage.setItem(key, JSON.stringify({people, cuisine, preference, selected, bought: [...bought], pantry: [...pantry], allowShopping}));
+      localStorage.setItem(key, JSON.stringify({people, cuisine, preference, selected, bought: [...bought],
+        pantry: [...pantry], amounts:Object.fromEntries(amounts), allowShopping}));
     } catch { /* No account or remote state is required. */ }
   }
 
@@ -113,7 +117,9 @@
     .replaceAll("马铃薯", "土豆").replaceAll("蛤蜊", "花甲").replaceAll("小油菜", "上海青")
     .replaceAll("青菜", "上海青").replaceAll("三文魚", "三文鱼");
   const stockDialog = $("#pantry");
-  let stockDraft, allowDraft, stockMatches, pantryGroups;
+  let stockDraft, amountDraft, allowDraft, stockMatches, pantryGroups, planMatches;
+  const stockUnits = new Map();
+  const stockUnit = name => ({g:"克", ml:"毫升"})[stockUnits.get(name)] || stockUnits.get(name);
   const popular = {
     中餐: ["鸡蛋", "番茄", "大米", "西兰花", "虾仁", "鸡腿肉", "土豆", "上海青", "猪里脊", "牛里脊"],
     西餐: ["番茄", "鸡蛋", "三文鱼", "芦笋", "土豆", "鸡胸肉", "西兰花", "意面", "牛排", "口蘑"]
@@ -122,7 +128,11 @@
   function ingredientGroups() {
     const groups = new Map();
     const counts = new Map();
+    stockUnits.clear();
     for (const d of dishRecipes) {
+      for (const [name, , unit] of [...d.food, ...d.spice]) {
+        if (!["水","鸡蛋清","鸡蛋黄"].includes(name)) stockUnits.set(name, unit);
+      }
       for (const name of dishPlanner.ingredients(d)) counts.set(name, (counts.get(name) || 0) + 1);
     }
     for (const [name] of [...counts].sort((a, b) => b[1] - a[1])) {
@@ -135,22 +145,25 @@
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group).push(name);
     }
+    groups.set("调料与配料", [...stockUnits.keys()].filter(name => !counts.has(name)));
     return groups;
   }
 
   function pantryBar() {
-    stockMatches = pantry.size ? dishPlanner.matches(ordered, pantry, allowShopping) : null;
+    stockMatches = pantry.size ? dishPlanner.matches(ordered, pantry, allowShopping, inventory(), people) : null;
     const names = [...new Set([...pantry, ...popular[cuisine]])];
     $("#pantry-bar").innerHTML = `
       <button class="stock-trigger" data-action="pantry">${icon("fridge")}${pantry.size ? "已有 " + pantry.size + " 种" : "家里有什么？"}</button>
-      <div class="chip-row">${names.map(name => `<button class="chip" data-action="quick-food" data-food="${name}" aria-pressed="${pantry.has(name)}">${name}${icon(pantry.has(name) ? "close" : "plus")}</button>`).join("")}</div>
+      <div class="chip-row">${names.map(name => `<button class="chip" data-action="quick-food" data-food="${name}" aria-pressed="${pantry.has(name)}">${name}${amounts.has(name) ? " " + amounts.get(name) + stockUnit(name) : ""}${icon(pantry.has(name) ? "close" : "plus")}</button>`).join("")}</div>
       <button class="plain stock-all" data-action="pantry">${pantry.size ? "编辑食材" : "全部食材"}${icon("chevron")}</button>
       ${pantry.size ? `<div class="stock-status"><span>${allowShopping ? "每道最多补买 2 种" : "只看食材齐全的菜"} · ${stockMatches.size} 道</span>
       <button class="plain" data-action="clear-food">清空</button><button class="plain plan-stock" data-action="plan">${icon("dice")}按食材配餐</button></div>` : ""}`;
   }
 
-  function applyPantry(names, allow) {
+  function applyPantry(names, allow, quantities = amounts) {
     pantry = new Set(names);
+    amounts = new Map([...quantities].filter(([name]) => pantry.has(name)));
+    bought.clear();
     allowShopping = !!(pantry.size && allow);
     pantryBar();
     renderGrid();
@@ -167,23 +180,34 @@
     $("#stock-options").scrollTop = 0;
   }
 
-  function stockSummary() {
-    const count = stockDraft.size ? dishPlanner.matches(ordered, stockDraft, allowDraft).size : ordered.length;
-    $("#stock-count").textContent = `已选 ${stockDraft.size} 种 · 匹配 ${count} 道${cuisine}`;
-    $("#stock-hint").textContent = (allowDraft ? "每道至少用到一种现有食材，最多补买两种。" : "只选必需食材齐全的菜。") + "不计水、调料和可选配料，份量请另核对。";
-    $("#stock-picked").innerHTML = [...stockDraft].map(name => `<button class="chip" data-food="${name}" data-action="stock-toggle" aria-label="移除${name}">${name}${icon("close")}</button>`).join("");
+  function stockSummary(redraw = true) {
+    const stock = {pantry:stockDraft, amounts:amountDraft, allowShopping:allowDraft, byId};
+    const n = panel.open && view === "plan" ? guests : people;
+    const count = stockDraft.size ? dishPlanner.matches(ordered, stockDraft, allowDraft, stock, n).size : ordered.length;
+    const invalid = !redraw && !!$("#stock-picked").querySelector(":invalid");
+    $("#stock-count").textContent = invalid ? "请输入非负数量" : `已选 ${stockDraft.size} 种 · ${n} 人份可做 ${count} 道`;
+    $("#stock-hint").textContent = (allowDraft ? "每道最多补买两种。" : "按整桌用量配餐。") + "数量留空视为够用。调料只在填写数量后参与配餐。";
+    if (redraw) $("#stock-picked").innerHTML = [...stockDraft].reverse().map(name => `
+      <div class="stock-entry">
+        <label>${name}<input type="number" min="0" step="any" inputmode="decimal" data-qty="${name}" aria-label="${name}库存数量（${stockUnit(name)}）" value="${amountDraft.get(name) ?? ""}" placeholder="够用">${stockUnit(name)}</label>
+        <button data-food="${name}" data-action="stock-toggle" aria-label="移除${name}">${icon("close")}</button>
+      </div>`).join("");
     for (const button of stockDialog.querySelectorAll("[data-mode]")) {
       button.setAttribute("aria-pressed", (button.dataset.mode === "more") === allowDraft);
     }
     for (const button of $("#stock-options").querySelectorAll("button")) {
       button.setAttribute("aria-pressed", stockDraft.has(button.dataset.food));
     }
-    stockDialog.querySelector('[data-action="stock-plan"]').disabled = !stockDraft.size || !count;
-    stockDialog.querySelector('[data-action="stock-apply"]').textContent = stockDraft.size ? `筛选菜谱 · ${count}` : "查看全部";
+    const canSharePortions = !count && n > 1 && dishPlanner.matches(ordered, stockDraft, allowDraft, stock, 1).size > 0;
+    stockDialog.querySelector('[data-action="stock-plan"]').disabled = invalid || !stockDraft.size || (!count && !canSharePortions);
+    const apply = stockDialog.querySelector('[data-action="stock-apply"]');
+    apply.disabled = invalid;
+    apply.textContent = panel.open && view === "list" ? "更新清单" : stockDraft.size ? `筛选菜谱 · ${count}` : "查看全部";
   }
 
   function openPantry() {
     stockDraft = new Set(pantry);
+    amountDraft = new Map(amounts);
     allowDraft = allowShopping;
     $("#stock-search").value = "";
     stockOptions();
@@ -191,9 +215,15 @@
     stockDialog.showModal();
   }
   $("#stock-search").addEventListener("input", stockOptions);
+  $("#stock-picked").addEventListener("input", e => {
+    const field = e.target;
+    if (field.value === "") amountDraft.delete(field.dataset.qty);
+    else if (field.validity.valid) amountDraft.set(field.dataset.qty, field.valueAsNumber);
+    stockSummary(false);
+  });
 
-  function stockLabel(id) {
-    const match = stockMatches?.get(id);
+  function stockLabel(id, matches = stockMatches) {
+    const match = matches?.get(id);
     if (!match) return "";
     return match.missing.length ? "需补买 " + match.missing.join("、") : "食材齐全";
   }
@@ -271,7 +301,8 @@
   });
   $("#sort").addEventListener("change", renderGrid);
   $("#grid").addEventListener("change", e => toggle(+e.target.value));
-  const rowsFor = items => dishPlanner.shopping(items, byId);
+  const rowsFor = items => dishPlanner.shopping(items, byId, true);
+  const listsFor = items => dishPlanner.stockList(rowsFor(items), inventory(), items === selected ? bought : new Set());
   const quantity = dishPlanner.amount;
   function openRecipe(id) {
     currentId = id;
@@ -319,7 +350,7 @@
       <div class="directions">
         ${parts("food", "食材")}${parts("spice", "调料")}
         <h3>制作步骤</h3>
-        <ol>${d.steps.map(renderStep).join("")}</ol>
+        <ol>${dishPlanner.directions(d.steps).map(renderStep).join("")}</ol>
         ${d.tip ? `<p class="note"><b>厨房笔记</b>${d.tip}</p>` : ""}
         ${d.url ? `<a class="reference" href="${d.url}" rel="noopener noreferrer" target="_blank">技法参考 · ${d.ref || d.name} ↗</a>` : ""}
       </div>`;
@@ -328,6 +359,8 @@
   // Keep the cards mounted so a swap doesn't move focus or scroll the dialog.
   function updateSuggestions(message = "") {
     const cards = panel.querySelectorAll(".suggestion");
+    const stock = stockMatches && inventory();
+    const allocation = stock && dishPlanner.assess(draft, stock);
     draft.forEach((item, i) => {
       const card = cards[i];
       const name = byId.get(item.id).name;
@@ -338,10 +371,10 @@
         preview.dataset.id = lock.dataset.id = swap.dataset.id = item.id;
         preview.querySelector("img").src = img(item.id);
         preview.querySelector("b").textContent = name;
-        if (stockMatches) preview.querySelector(".stock-label").textContent = stockLabel(item.id);
       }
+      if (stockMatches) preview.querySelector(".stock-label").textContent = stockLabel(item.id, allocation);
       const pinned = locked.has(item.id);
-      const canSwap = dishPlanner.alternatives(draft, item).length > 0;
+      const canSwap = dishPlanner.alternatives(draft, item, stock).length > 0;
       card.classList.toggle("locked", pinned);
       lock.setAttribute("aria-pressed", pinned);
       lock.title = (pinned ? "解锁" : "锁定") + name;
@@ -363,7 +396,7 @@
 
   function changeDishes(onlyId) {
     const previous = draft;
-    draft = dishPlanner.shuffle(previous, locked, onlyId, stockMatches);
+    draft = dishPlanner.shuffle(previous, locked, onlyId, planMatches, stockMatches && inventory());
     const changed = draft.filter((item, i) => item.id !== previous[i].id);
     let message = "";
     if (onlyId !== undefined && changed.length) {
@@ -377,7 +410,8 @@
 
   function showPlan() {
     locked.clear();
-    draft = stockMatches ? dishPlanner.pantryPlan(guests, cuisine, preference, ordered, stockMatches)
+    planMatches = stockMatches && dishPlanner.matches(ordered, pantry, allowShopping, inventory(), 1);
+    draft = stockMatches ? dishPlanner.pantryPlan(guests, cuisine, preference, ordered, planMatches, inventory())
       : dishPlanner.plan(guests, cuisine, preference);
     const soups = guests >= 5 ? 1 : 0;
     const summary = stockMatches ? `按食材 · ${draft.length} 道` : `${draft.length - 1 - soups} 道菜${soups ? " · 1 汤" : ""} · 1 主食`;
@@ -403,7 +437,7 @@
             <button data-action="swap">${icon("swap")}<span></span></button>
           </article>`).join("")}
         </div>
-        ${stockMatches ? `<div class="note"><b>${draft.length ? "按家里的食材配餐" : "没有同时符合食材和偏好的菜"}</b>${draft.length ? "只推荐符合条件的菜，食材有限时菜数会减少。调料和份量请另核对。" : "试试其他偏好，或增加食材、允许补买。"}<button class="plain" data-action="pantry">调整食材</button></div>` :
+        ${stockMatches ? `<div class="note"><b>${draft.length ? "按家里的食材配餐" : "没有同时符合食材和偏好的菜"}</b>${draft.length ? "按整桌用量核对库存，食材有限时菜数会减少。未填数量的调料请另核对。" : "试试其他偏好，或增加食材、允许补买。"}<button class="plain" data-action="pantry">调整食材</button></div>` :
         `<p class="note"><b>份量怎么分</b>${guests === 6 ? "七道菜各做两人份，主食和汤各做六人份，全桌分享。" : guests > 2 ? "主食按人数准备，各道菜按标注的份量做，全桌分享。" : "每道菜都按用餐人数准备。"}选用后可以在「我的菜单」里调整份量。<a href="https://dg.cnsoc.org/article/04/J4-AsD_DR3OLQMnHG0-jZA.html" target="_blank" rel="noopener noreferrer">参考《中国居民膳食指南》↗</a></p>`}
       </div>
       <div class="panel-foot split-actions">
@@ -422,10 +456,12 @@
   }
 
   function previewPage() {
-    const {urls, page, images, pdf, format} = poster;
+    const {urls, page, images, pdf, format, kind} = poster;
     const asPdf = format === "pdf";
+    const mobile = matchMedia("(pointer: coarse), (max-width: 760px)").matches || navigator.maxTouchPoints > 0;
     $("#poster").src = urls[page];
     $("#poster").hidden = false;
+    $("#poster").alt = `${dishExport.titles[kind]} · 第 ${page+1} 页，共 ${images.length} 页`;
     $("#page-no").textContent = `${page + 1} / ${images.length}`;
     $("#pager").hidden = images.length === 1;
     share.querySelector('[data-action="prev"]').disabled = page === 0;
@@ -438,28 +474,85 @@
     download.download = asPdf ? pdf.name : images[page].name;
     download.querySelector("span").textContent = asPdf ? "下载 PDF" : images.length > 1 ? "保存本页" : "保存图片";
     download.hidden = false;
-    poster.files = asPdf ? [pdf] : images;
+    const files = asPdf ? [pdf] : images;
     const native = $("#native-share");
     native.disabled = false;
-    let fileSharing = false;
-    try { fileSharing = !!navigator.canShare?.({files:poster.files}); } catch { /* Link only. */ }
-    poster.shareData = fileSharing ? {files:poster.files} : {url:poster.link};
-    native.hidden = !navigator.share;
-    native.querySelector("span").textContent = fileSharing ? "分享" : "分享链接";
-    $("#share-hint").textContent = !native.hidden && fileSharing
-      ? "点击分享，在系统面板里选择微信等应用。也可复制链接发给朋友。"
-      : "可把菜单链接发到微信，或保存后发送文件。手机上也可以长按图片保存。";
+    poster.shareData = null;
+    if (navigator.share) {
+      if (canSend(files)) poster.shareData = {files};
+      else if (!asPdf && canSend([images[page]])) poster.shareData = {files:[images[page]]};
+      else if (kind === "menu") poster.shareData = {url:poster.link};
+    }
+    native.hidden = !poster.shareData;
+    const single = !asPdf && images.length > 1 && poster.shareData?.files?.length === 1;
+    native.querySelector("span").textContent = poster.shareData?.url ? "分享链接" : single ? "分享本页" : "分享";
+    $("#to-album").hidden = !mobile || asPdf;
+    $("#share-hint").textContent = mobile && !asPdf
+      ? (navigator.share && canSend([images[page]]) ? "在系统菜单中选「存储图像」，也可长按图片保存当前页。" : "点击「存入相册」后长按原图，选择保存图片。")
+      : !native.hidden ? "可在系统分享面板中选择微信等应用。" : "保存文件后即可发到微信。";
+    if (images.length > 1 && !asPdf && !single && poster.shareData?.files) {
+      $("#share-hint").textContent += ` 分享将包含全部 ${images.length} 张。`;
+    }
   }
 
-  async function openExport(rows, count, received = false) {
+  function canSend(files) {
+    try { return !!navigator.canShare?.({files}); } catch { return false; }
+  }
+
+  async function saveToAlbum() {
+    const state = poster;
+    const files = [state.images[state.page]];
+    if (navigator.share && canSend(files)) {
+      try {
+        await navigator.share({files});
+        return;
+      } catch (err) {
+        if (err.name === "AbortError" || poster !== state) return;
+      }
+    }
+    $("#full-image").src = state.urls[state.page];
+    $("#photo-view").showModal();
+  }
+
+  async function renderExport(kind) {
+    const state = poster;
+    const token = state.render = Symbol();
+    const active = () => poster === state && state.render === token;
+    for (const url of state.urls) URL.revokeObjectURL(url);
+    Object.assign(state,{kind, page:0, urls:[], images:[], pdf:null, shareData:null});
+    for (const button of share.querySelectorAll("[data-kind]")) {
+      button.setAttribute("aria-pressed", button.dataset.kind === kind);
+    }
+    for (const button of share.querySelectorAll("[data-format]")) button.disabled = true;
+    for (const id of ["#poster", "#pager", "#download-menu", "#native-share", "#to-album"]) $(id).hidden = true;
+    share.querySelector('[data-action="copy-link"]').hidden = kind !== "menu";
+    $("#share-hint").textContent = "正在排版" + dishExport.titles[kind] + "…";
+    try {
+      const images = await dishExport.documentPages(kind,state.items,state.count,state.lists,active);
+      if (!active()) return;
+      state.images = images;
+      state.pdf = dishExport.pdf(images,kind);
+      state.urls = [...images,state.pdf].map(blob => URL.createObjectURL(blob));
+      for (const button of share.querySelectorAll("[data-format]")) button.disabled = false;
+      previewPage();
+    } catch {
+      if (active()) $("#share-hint").textContent = "排版失败，请重新选择导出内容或减少菜品后再试。";
+    }
+  }
+
+  function openExport(rows, count, received = false, kind = "menu") {
     if (!rows.length) return;
     releasePoster();
     const items = rows.map(({id, serves}) => ({...byId.get(id), serves}));
-    const state = poster = {items, count, page:0, format:"jpg", urls:[], link:dishExport.link(items,count)};
+    poster = {items, count, format:"jpg", urls:[], lists:listsFor(rows), link:dishExport.link(items,count)};
     share.innerHTML = `
       <div class="panel-head"><h2 id="share-title">${received ? "分享的菜单" : "导出与分享"}</h2>${close("分享")}</div>
+      <div class="share-kinds" role="group" aria-label="导出内容">
+        ${Object.entries({menu:"菜单",list:"食材",buy:"补买",steps:"做法",all:"全套"}).map(([value,label]) =>
+          `<button data-action="document" data-kind="${value}" title="${dishExport.titles[value]}" aria-label="${dishExport.titles[value]}">${label}</button>`).join("")}
+      </div>
       <div class="panel-body poster-body">
-        <img id="poster" alt="${count} 人菜单 · ${items.map(d=>d.name).join("、")}" hidden>
+        <img id="poster" alt="" hidden>
         <div id="pager" hidden>
           <button class="plain" data-action="prev">上一页</button><span id="page-no"></span><button class="plain" data-action="next">下一页</button>
         </div>
@@ -470,34 +563,25 @@
           <button data-action="format" data-format="pdf" aria-pressed="false" disabled>文档 PDF</button>
           <button class="plain" data-action="copy-link">${icon("copy")}复制链接</button>
         </div>
-        <p class="hint" role="status" id="share-hint">正在排版菜单…</p>
+        <p class="hint" role="status" id="share-hint"></p>
         <div class="share-actions">
           <a class="secondary" id="download-menu" hidden>${icon("download")}<span></span></a>
+          <button class="secondary" id="to-album" data-action="album" hidden>存入相册</button>
           <button class="primary" id="native-share" data-action="share-file" hidden>${icon("share")}<span>分享</span></button>
-          ${received ? `<button class="primary" data-action="use-shared">${selected.length ? "替换已选菜单" : "选用这桌"}</button>` : ""}
         </div>
+        ${received ? `<button class="plain use-shared" data-action="use-shared">${selected.length ? "替换已选菜单" : "选用这桌"}</button>` : ""}
       </div>`;
     if (!share.open) share.showModal();
-    try {
-      const images = await dishExport.render(items,count);
-      if (poster !== state) return;
-      state.images = images;
-      state.pdf = dishExport.pdf(images);
-      state.urls = [...images,state.pdf].map(blob => URL.createObjectURL(blob));
-      for (const button of share.querySelectorAll("[data-format]")) button.disabled = false;
-      previewPage();
-    } catch {
-      if (poster === state) $("#share-hint").textContent = "文件生成失败，请重试。你仍可复制菜单链接。";
-    }
+    renderExport(kind);
   }
 
   async function shareFile() {
     const state = poster;
     $("#native-share").disabled = true;
     try {
-      await navigator.share({...state.shareData, title:"Barrett 菜单"});
+      await navigator.share({...state.shareData, title:"Barrett " + dishExport.titles[state.kind]});
     } catch (err) {
-      if (poster === state && err.name !== "AbortError") $("#share-hint").textContent = "当前应用无法分享此文件，请先保存或复制链接。";
+      if (poster === state && err.name !== "AbortError") $("#share-hint").textContent = "当前应用无法分享此文件，请先保存再发送。";
     } finally {
       if (poster === state) $("#native-share").disabled = false;
     }
@@ -541,17 +625,34 @@
     }).join("")}</div><div class="clear"><button class="plain" data-action="clear">清空菜单</button></div>`;
   }
 
-  function shoppingList(rows) {
-    return `<p class="hint">相同食材已合并，按个购买的食材向上取整。可勾选已备好的项目，改菜或调整份量后会清除勾选。</p>
-      <div id="progress" role="status">已备好 ${bought.size} / ${rows.length} 项</div>` +
-      [["food", "食材"], ["spice", "调料"]].map(([group, title]) => {
-        const matches = rows.filter(r => r.group === group);
-        if (!matches.length) return "";
-        return `<h3>${title}</h3>${matches.map(r => `<label class="shop-row">
-          <input type="checkbox" value="${r.key}" ${bought.has(r.key) ? "checked" : ""}>
-          <span>${r.name}${pantry.has(r.name) ? '<small class="on-hand">已有</small>' : ""}</span><span>${quantity(r, true)}</span>
-        </label>`).join("")}`;
-      }).join("");
+  function shoppingList() {
+    const {need, have, optional} = listsFor(selected);
+    const section = (title, group, kind) => {
+      if (!group.length) return "";
+      return `<section class="supply-group ${kind}"><h3>${title} · ${group.length}</h3>${group.map(row => {
+        const check = kind === "need" || row.marked;
+        const tag = check ? "label" : "div";
+        const notes = [];
+        if (kind === "need" && row.used) notes.push("总需 " + quantity({...row, amount:row.total}) + "，已有 " + quantity({...row, amount:row.used}));
+        if (kind === "have" && !row.marked && Number.isFinite(row.inventory)) {
+          notes.push("用后余 " + (quantity({...row, amount:row.inventory - row.used}) || "0"));
+        }
+        if (row.frying && kind !== "optional") notes.push("含备炸油");
+        if (row.marked) notes.push("已购齐，取消勾选可恢复");
+        return `<${tag} class="shop-row">
+          ${check ? `<input type="checkbox" value="${row.key}" aria-label="${row.name}已购齐" ${row.marked ? "checked" : ""}>` : icon("check")}
+          <span>${row.name}${notes.length ? `<small>${notes.join(" · ")}</small>` : ""}</span>
+          <span>${quantity(row,kind === "need")}</span>
+        </${tag}>`;
+      }).join("")}</section>`;
+    };
+    return `<div class="stock-count"><span id="progress">${need.length ? "还需补买 " + need.length + " 种" : "必需食材已齐"}</span>
+      <button class="plain" data-action="pantry">${icon("fridge")}编辑库存</button></div>
+      <p class="hint">按整桌合计后扣除库存。勾选已买齐的项目会移至已有清单，不改变家中库存。</p>
+      ${need.length ? `<button class="secondary export-needed" data-action="buy-export">${icon("share")}只导出补买清单</button>` : ""}
+      ${section("需要补买",need,"need")}
+      ${section("已有食材 · 本桌用量",have,"have")}
+      ${section("可选配料 · 不计入补买",optional,"optional")}`;
   }
 
   function showBasket(tab = view) {
@@ -566,7 +667,7 @@
         <button data-action="basket" aria-pressed="${menu}">已选菜品 · ${selected.length}</button>
         <button data-action="list" aria-pressed="${!menu}">食材清单 · ${rows.length}</button>
       </div>
-      <div class="panel-body">${selected.length ? (menu ? menuRows() : shoppingList(rows)) :
+      <div class="panel-body">${selected.length ? (menu ? menuRows() : shoppingList()) :
         `<div class="empty">${icon("bag")}<strong>还没有选菜</strong>勾选菜品，或按人数搭配一桌。<button class="plain" data-action="close">去选菜</button></div>`}
       </div>
       ${selected.length ? `<div class="panel-foot split-actions">
@@ -582,17 +683,16 @@
     if (!e.target.matches(".shop-row input")) return;
     if (e.target.checked) bought.add(e.target.value);
     else bought.delete(e.target.value);
-    $("#progress").textContent = `已备好 ${bought.size} / ${rowsFor(selected).length} 项`;
+    showBasket("list");
     save();
   });
 
   async function copyShopping(button) {
-    const rows = rowsFor(selected);
-    const lines = ["我的菜单", ...selected.map(x => `${byId.get(x.id).name} · ${x.serves} 人份`)];
-    for (const [group, title] of [["food", "食材"], ["spice", "调料"]]) {
-      const list = rows.filter(r => r.group === group);
-      if (list.length) lines.push("", title);
-      for (const r of list) lines.push(`${bought.has(r.key) ? "☑" : "☐"} ${r.name}  ${quantity(r, true)}`);
+    const {need, have, optional} = listsFor(selected);
+    const lines = ["我的菜单", ...selected.map(x => byId.get(x.id).name + " · " + x.serves + " 人份")];
+    for (const [group, title] of [[need,"需要补买"], [have,"已有食材 · 本桌用量"], [optional,"可选配料"]]) {
+      if (group.length) lines.push("", title);
+      for (const r of group) lines.push((group === need ? "☐ " : "· ") + r.name + "  " + quantity(r, group === need));
     }
     const text = lines.join("\n");
     try {
@@ -614,7 +714,7 @@ function changeAmount(button) {
       field === "item" ? isPicked(+id).serves : people;
     const n = value + Number(diff);
     if (!valid(n)) return;
-    if (field === "people") { people = n; sync(); }
+    if (field === "people") { people = n; sync(); if (pantry.size) { pantryBar(); renderGrid(); } }
     if (field === "plan") { guests = n; showPlan(); }
     if (field === "recipe") { portions = n; showRecipe(); }
     if (field === "item") {
@@ -654,23 +754,25 @@ function changeAmount(button) {
       case "clear-food": applyPantry([], false); break;
       case "stock-toggle": {
         const name = button.dataset.food;
-        if (stockDraft.has(name)) stockDraft.delete(name);
+        if (stockDraft.has(name)) { stockDraft.delete(name); amountDraft.delete(name); }
         else stockDraft.add(name);
         stockSummary();
+        $("#stock-picked").scrollTop = 0;
         break;
       }
       case "mode": allowDraft = button.dataset.mode === "more"; stockSummary(); break;
-      case "stock-clear": stockDraft.clear(); stockSummary(); break;
+      case "stock-clear": stockDraft.clear(); amountDraft.clear(); stockSummary(); break;
       case "stock-plan":
       case "stock-apply":
         stockDialog.close();
         $("#search").value = "";
-        applyPantry(stockDraft, allowDraft);
+        applyPantry(stockDraft, allowDraft, amountDraft);
         setCategory("全部");
         if (button.dataset.action === "stock-plan") {
           if (!panel.open) guests = people;
           showPlan();
-        } else if (panel.open) panel.close();
+        } else if (panel.open && view === "list") showBasket("list");
+        else if (panel.open) panel.close();
         break;
       case "step": changeAmount(button); break;
       case "recipe": openRecipe(id); break;
@@ -692,14 +794,18 @@ function changeAmount(button) {
       case "shuffle": changeDishes(); break;
       case "apply":
         people = guests;
+        if (pantry.size) { pantryBar(); renderGrid(); }
         updateMenu(draft.map(({id, serves}) => ({id, serves})));
         showBasket("menu");
         break;
       case "basket": showBasket("menu"); break;
       case "list": showBasket("list"); break;
+      case "document": renderExport(button.dataset.kind); break;
+      case "album": saveToAlbum(); break;
+      case "buy-export": openExport(selected, people, false, "buy"); break;
       case "export":
         if (view === "plan") openExport(draft, guests);
-        else openExport(selected, people);
+        else openExport(selected, people, false, view === "list" ? "list" : "menu");
         break;
       case "format": poster.format = button.dataset.format; previewPage(); break;
       case "prev": poster.page--; previewPage(); break;
@@ -734,7 +840,7 @@ function changeAmount(button) {
     }
   });
 
-  for (const dialog of [recipe, panel, stockDialog, $("#share")]) {
+  for (const dialog of [recipe, panel, stockDialog, $("#share"), $("#photo-view")]) {
     dialog.addEventListener("click", e => {
       if (e.target !== dialog) return;
       const rect = dialog.getBoundingClientRect();

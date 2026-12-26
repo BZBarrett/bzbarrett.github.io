@@ -116,9 +116,158 @@ const dishExport = (() => {
     return pages;
   }
 
+  const titles = {menu:"菜单", list:"食材清单", buy:"补买清单", steps:"制作步骤", all:"完整菜单"};
+  async function sheets(kind, items, people, lists, active) {
+    const result = [];
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    const accent = items.every(d => d.cuisine === "西餐") ? "#395537" : "#98291f";
+    const ink = "#30241c", muted = "#736355";
+    const bottom = height - 140;
+    const line = (s, x, y, size, color = ink, max = width-200, weight = 500, align = "left", font = sans) => {
+      ctx.font = `${weight} ${size}px ${font}`;
+      ctx.fillStyle = color;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = align;
+      ctx.fillText(s,x,y,max);
+    };
+    const rule = y => {
+      ctx.fillStyle = "#ded4c3";
+      ctx.fillRect(88,y,width-176,2);
+    };
+    function wrap(s,size,limit) {
+      ctx.font = `500 ${size}px ${sans}`;
+      const lines = [];
+      let row = "";
+      for (const ch of s) {
+        if (row && ctx.measureText(row + ch).width > limit && !/[。！？，、）℃]/.test(ch)) {
+          lines.push(row);
+          row = "";
+        }
+        row += ch;
+      }
+      if (row) lines.push(row);
+      return lines;
+    }
+    let y = 0;
+    function page(title, caption) {
+      if (!active()) throw new Error("已关闭导出");
+      ctx.fillStyle = "#fffcf6";
+      ctx.fillRect(0,0,width,height);
+      ctx.fillStyle = accent;
+      ctx.fillRect(0,0,width,272);
+      line("B A R R E T T ’ S    K I T C H E N",90,67,28,"#ffdfaa",680,600,"left","Georgia");
+      line(title,86,173,86,"#fffdf5",935,700,"left",serif);
+      line(caption,width-92,180,38,"#fff5db",425,500,"right");
+      y = 330;
+    }
+    async function finish() {
+      rule(height-102);
+      line(titles[kind]+"    /    "+people+" 人桌",92,height-54,30,muted);
+      line(pad(result.length+1),width-92,height-54,38,accent,320,600,"right","Georgia");
+      const blob = await new Promise(resolve => canvas.toBlob(resolve,"image/jpeg",.94));
+      if (!blob) throw new Error("生成图片失败");
+      result.push(new File([blob],`Barrett-${titles[kind]}-${pad(result.length+1)}.jpg`,{type:"image/jpeg"}));
+    }
+    if (kind === "steps") {
+      for (const d of items) {
+        const steps = dishPlanner.directions(d.steps);
+        const start = continued => page(d.name,`${d.serves} 人份   /   ${continued ? "接上页" : steps.length + " 步"}`);
+        start(false);
+        const blocks = steps.map((s,i) => {
+          const [body, ...notes] = s.split("【要点】");
+          return {number:i+1, body, note:notes.join(" ")};
+        });
+        if (d.tip) blocks.push({number:0,body:"厨房笔记",note:d.tip});
+        for (const block of blocks) {
+          const rows = [
+            ...wrap(block.body,43,1240).map(text=>({text, size:43, h:65, color:ink})),
+            ...wrap(block.note ? (block.number ? "要点  " : "") + block.note : "",37,1240)
+              .map(text=>({text,size:37,h:56,color:muted}))
+          ];
+          const blockHeight = rows.reduce((sum,r)=>sum+r.h,0) + 43;
+          if (y > 330 && y + Math.min(blockHeight, bottom-330) > bottom) {
+            await finish();
+            start(true);
+          }
+          for (let i=0; i<rows.length; i++) {
+            const r = rows[i];
+            const overflow = y+r.h > bottom;
+            if (overflow) { await finish(); start(true); }
+            if (!i || overflow) {
+              ctx.fillStyle = block.number ? accent : "#9e7b44";
+              ctx.beginPath();
+              ctx.arc(130,y+32,35,0,Math.PI*2);
+              ctx.fill();
+              line(block.number ? String(block.number) : "记",130,y+33,34,"white",59,650,"center");
+            }
+            line(r.text,204,y+r.h/2,r.size,r.color,1280);
+            y += r.h;
+          }
+          y += 20;
+          if (y<bottom) rule(y);
+          y += 23;
+        }
+        await finish();
+      }
+    } else {
+      const groups = [[lists.need, "需要补买"]];
+      if (kind === "list") groups.push([lists.have,"已有食材 · 本桌用量"],[lists.optional,"可选配料"]);
+      const start = () => page(titles[kind],`${items.length} 道菜   /   ${people} 人`);
+      start();
+      const formatAmount = dishPlanner.amount;
+      for (const [rows, label] of groups) {
+        if (!rows.length) continue;
+        const buying = rows === lists.need;
+        const heading = () => {
+          line(label+"   ·   "+rows.length+" 种",92,y+28,44,accent,1190,650);
+          y += 86;
+        };
+        if (y+220 > bottom) { await finish(); start(); }
+        heading();
+        for (const row of rows) {
+          const notes = [];
+          if (kind !== "buy" && buying && row.used) notes.push("总需 "+formatAmount({...row,amount:row.total})+"，已备 "+formatAmount({...row,amount:row.used}));
+          if (row.frying && rows !== lists.optional) notes.push("含备炸油");
+          if (row.marked) notes.push("已购齐");
+          const rowH = notes.length ? 137 : 93;
+          if (y+rowH > bottom) { await finish(); start(); heading(); }
+          if (buying) {
+            ctx.strokeStyle = "#bba98f";
+            ctx.lineWidth = 3;
+            ctx.strokeRect(99,y+27,36,36);
+          }
+          line(row.name,buying ? 168 : 99,y+45,43,ink,810);
+          line(formatAmount(row,buying),width-100,y+45,43,accent,500,600,"right");
+          if (notes.length) line(notes.join("   ·   "),buying ? 168 : 99,y+101,32,muted);
+          y += rowH;
+          rule(y);
+        }
+        y += 38;
+      }
+      if (y === 330) line("必需食材已备齐",92,y+48,48,accent);
+      await finish();
+    }
+    canvas.width = canvas.height = 1;
+    return result;
+  }
+
+  async function documentPages(kind, items, people, lists, active = () => true) {
+    if (kind === "menu") return render(items,people);
+    if (kind !== "all") return sheets(kind,items,people,lists,active);
+    const pages = await render(items,people);
+    for (const section of ["list","steps"]) {
+      if (!active()) return [];
+      pages.push(...await sheets(section,items,people,lists,active));
+    }
+    return pages;
+  }
+
   // Minimal PDF with one DCT image per page. Offsets are byte positions,
   // not string lengths. Each original photo page is embedded without recompression.
-  function pdf(pages) {
+  function pdf(pages, kind = "menu") {
     const parts = [], offsets = [0], encoder = new TextEncoder();
     let size = 0;
     function append(content) {
@@ -151,7 +300,7 @@ const dishExport = (() => {
     append(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
     for (const offset of offsets.slice(1)) append(String(offset).padStart(10,"0")+" 00000 n \n");
     append(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`);
-    return new File(parts, "Barrett-菜单.pdf", {type:"application/pdf"});
+    return new File(parts, "Barrett-" + titles[kind] + ".pdf", {type:"application/pdf"});
   }
 
   function link(items, people) {
@@ -173,5 +322,5 @@ const dishExport = (() => {
     }
     return {people:+count, items};
   }
-  return {render, pdf, link, readLink};
+  return {render, pdf, link, readLink, documentPages, titles};
 })();

@@ -9,11 +9,11 @@
   <link rel="icon" href="images/dish-menu/bowl.svg" type="image/svg+xml">
   <link rel="preload" href="images/dish-menu/table.webp" as="image">
   <link rel="preload" href="fonts/dish-menu/ma-shan-zheng.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/dish-menu.css?v=6">
+  <link rel="stylesheet" href="css/dish-menu.css?v=7">
   <script defer src="js/dish-recipes.js?v=2"></script>
-  <script defer src="js/dish-planner.js?v=6"></script>
-  <script defer src="js/dish-export.js?v=1"></script>
-  <script defer src="js/dish-menu.js?v=6"></script>
+  <script defer src="js/dish-planner.js?v=7"></script>
+  <script defer src="js/dish-export.js?v=2"></script>
+  <script defer src="js/dish-menu.js?v=7"></script>
 </head>
 <body>
   <header class="bar">
@@ -67,7 +67,7 @@
       </div>
       <p class="hint" id="stock-hint"></p>
       <div class="stock-count"><span id="stock-count" role="status"></span><button class="plain" data-action="stock-clear">清空</button></div>
-      <div id="stock-picked" class="chip-row"></div>
+      <div id="stock-picked"></div>
     </div>
     <div class="panel-body" id="stock-options"></div>
     <div class="panel-foot split-actions">
@@ -76,5 +76,9 @@
     </div>
   </dialog>
   <dialog id="share" aria-labelledby="share-title"></dialog>
+  <dialog id="photo-view" aria-label="保存图片">
+    <div class="panel-head"><strong>长按下方图片，选择保存到相册</strong><button class="round" data-action="close" aria-label="关闭图片"><span data-icon="close"></span></button></div>
+    <img id="full-image" alt="长按保存原图">
+  </dialog>
 </body>
 </html>
