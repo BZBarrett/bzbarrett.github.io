@@ -550,3 +550,119 @@ div.shop-row {cursor: default}
   #share .poster-body {flex: none}
   #poster {max-height: 34dvh}
 }
+/* A modal is in the browser's top layer, so it has its own language control. */
+.language {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none;
+  min-width: 66px; height: 36px; padding: 0 10px; border: 1px solid var(--line);
+  background: #fffdf8; border-radius: 22px; color: var(--ink);
+  font: 600 13px/1 -apple-system, "PingFang SC", sans-serif; white-space: nowrap;
+}
+.language svg {width: 17px; height: 17px; flex: none; color: var(--red)}
+.language:hover, .language:focus-visible {border-color: var(--red); color: var(--red)}
+.panel-head .language {margin: 0 7px 0 auto}
+.panel-head .round {flex: none}
+#recipe .language {position: absolute; top: 14px; left: 14px; z-index: 1; box-shadow: 0 2px 8px #35240f1a}
+:lang(en) .hero h1 {font: bold clamp(32px,3.8vw,54px)/1.08 Georgia,serif; letter-spacing: -.045em}
+:lang(en) .hero p {letter-spacing: normal}
+:lang(en) .intro strong {line-height: 1.22}
+:lang(en) .meta {flex-wrap: wrap; row-gap: 5px}
+:lang(en) .stepper span {padding-inline: 4px}
+:lang(en) .stock-entry label {min-width: 0; white-space: nowrap}
+:lang(en) .stock-entry span {min-width: 0; white-space: normal; overflow-wrap: anywhere}
+:lang(en) .stock-entry input {flex: none; width: 80px}
+:lang(en) .recipe-name h2 {line-height: 1.16}
+:lang(en) .directions {line-height: 1.6}
+:lang(en) .ingredients > div {align-items: baseline}
+:lang(en) .ingredients dt {flex: 1; min-width: 0; overflow-wrap: anywhere}
+:lang(en) .ingredients dd {max-width: 48%}
+#photo-view .panel-head strong {margin-right: 8px}
+:lang(en) .menu-row button:first-child {min-width: 0; overflow-wrap: anywhere}
+:lang(en) .menu-row .stepper {flex: none}
+:lang(en) .empty {text-align: center}
+:lang(en) .plan-count {margin-right: 8px}
+@media (min-width: 761px) and (max-width: 1080px) {
+  .top {gap: 9px}
+  .top .search {min-width: 80px; flex-shrink: 1}
+  .top .language {padding-inline: 7px; min-width: 55px}
+  :lang(en) .cuisines svg {display: none}
+  :lang(en) .cuisines button {padding-inline: 9px}
+  :lang(en) #basket {padding-inline: 12px}
+  :lang(en) .ingredients {grid-template-columns: 1fr}
+}
+@media (max-width: 760px) {
+  .top {grid-template-columns: minmax(0,1fr) auto auto; gap: 10px 8px}
+  .top .search {grid-column: 1/-1}
+  .language {font-size: 12px; height: 33px; min-width: 57px; padding-inline: 7px; gap: 4px}
+  #recipe .language {position: sticky; float: left; top: 10px; margin: 10px 0 -50px 10px}
+  .panel-head .language {margin-right: 4px}
+  .panel-head h2 {font-size: 21px}
+  :lang(en) .cuisines svg {display: none}
+  :lang(en) .cuisines button {font-size: 12px; padding-inline: 9px}
+  :lang(en) .top .search {margin-left: 160px; width: calc(100% - 160px)}
+  :lang(en) .top .search input {text-overflow: ellipsis}
+  :lang(en) .hero h1 {font-size: clamp(25px,7.2vw,40px)}
+  :lang(en) .section-head h2 {font-size: 21px}
+  :lang(en) .plan-count {font-size: 12px; line-height: 1.15}
+  :lang(en) .plan-settings .plain {gap: 4px; font-size: 14px}
+  :lang(en) .stock-count {font-size: 12px}
+  :lang(en) .stock-count button {flex: none}
+  :lang(en) .stock-status {gap: 0 10px; font-size: 12px}
+  :lang(en) .stock-status .plan-stock {gap: 3px}
+  :lang(en) .share-kinds button {font-size: 12px; padding-inline: 4px}
+  :lang(en) .share-kinds button[data-kind=list] {flex: 1.55}
+  :lang(en) .ingredients {grid-template-columns: 1fr}
+  :lang(en) .menu-row img {flex: none; width: 40px; height: 45px}
+  :lang(en) .menu-row .stepper span {min-width: 26px}
+  :lang(en) .menu-row .round {flex: none}
+  :lang(en) .menu-row b {line-height: 1.2}
+  :lang(en) .menu-row .time {font-size: 11px}
+  :lang(en) .split-actions > * {gap: 4px; padding: 0 6px}
+}
+@media (max-width: 450px) {
+  .top .brand {font-size: 16px; gap: 4px; margin-right: 0}
+  .top .brand span {font-size: 22px}
+  .top .brand img {width: 28px; height: 28px}
+  .top #basket {font-size: 12px; padding-inline: 9px}
+  .top #basket [data-icon] {display: none}
+  #stock-memory {font-size: 11px; margin-left: 5px}
+  :lang(en) .panel-head h2 {font-size: 19px}
+  :lang(en) .hero .stepper button {width: 31px}
+  :lang(en) .hero .light {padding-inline: 10px}
+  :lang(en) .section-head {flex-wrap: wrap; gap: 4px 8px}
+  :lang(en) .section-head h2 {font-size: 19px}
+  :lang(en) #total {font-size: 12px}
+  :lang(en) .sort {font-size: 12px; gap: 3px}
+  :lang(en) .plan-count {margin-inline: 5px}
+  :lang(en) .plan-count, :lang(en) .lock-count {font-size: 11px}
+  :lang(en) .share-formats button {font-size: 12px}
+  :lang(en) .recipe-name .primary {font-size: 13px}
+  :lang(en) .recipe-name .primary svg {display: none}
+  :lang(en) .tabs {gap: 16px}
+  :lang(en) .tabs button {font-size: 14px}
+  :lang(en) .stock-mode button {font-size: 13px}
+}
+@media (max-width: 380px) {
+  .top {column-gap: 5px}
+  .language {min-width: 44px; padding-inline: 6px}
+  .language svg {display: none}
+  .top .brand {font-size: 14px}
+  .top .brand span {font-size: 20px}
+  .top .brand img {width: 24px; height: 24px}
+  #pantry-title {font-size: 17px}
+  :lang(en) .plan .panel-head h2 {font-size: 17px}
+  :lang(en) .share-kinds {margin-inline: 6px; gap: 1px}
+  :lang(en) .share-kinds button {padding-inline: 2px; font-size: 11px}
+  :lang(en) .share-formats svg, :lang(en) .split-actions svg, :lang(en) .menu-row img {display: none}
+  :lang(en) .plan-settings .stepper button {width: 28px}
+  :lang(en) .stock-status .plan-stock svg {display: none}
+  :lang(en) .stock-status {gap: 1px 5px}
+  :lang(en) .stock-entry input {width: 68px; font-size: 16px}
+  :lang(en) .stock-entry input::placeholder {font-size: 13px}
+  :lang(en) .section-head {column-gap: 4px}
+  :lang(en) .section-head h2 {font-size: 17px}
+  :lang(en) .sort span:first-child {display: none}
+  :lang(en) .sort select {padding-left: 0}
+}
+@media (max-height: 660px) {
+  #share .panel-head, #pantry .panel-head {position: sticky; top: 0; z-index: 2; background: #fffefa}
+}

@@ -1,6 +1,9 @@
 // Menu posters are rendered on this device. The same JPEGs are used for
-// preview, image sharing and each A4 page, including the Chinese lettering.
+// preview, image sharing and each A4 page in the selected language.
 const dishExport = (() => {
+  const {t, lang, dishes, serves, recipe, amount} = typeof dishLanguage === "undefined"
+    ? {t: s => s, lang: zh => zh, dishes: n => n + " 道", serves: n => n + " 人份",
+      recipe: d => d, amount: s => s} : dishLanguage;
   const width = 1584, height = 2240;
   const serif = '"Songti SC","STSong","Noto Serif CJK SC",serif';
   const sans = '"PingFang SC","Microsoft YaHei",sans-serif';
@@ -15,7 +18,7 @@ const dishExport = (() => {
     } catch { return null; }
   }
 
-  async function render(items, people) {
+  async function render(items, people, active = () => true) {
     const pages = [];
     const count = Math.ceil(items.length / 9);
     const west = items.every(d => d.cuisine === "西餐");
@@ -59,6 +62,7 @@ const dishExport = (() => {
     for (let p = 0; p < count; p++) {
       const group = items.slice(p*9, (p+1)*9);
       const photos = await Promise.all(group.map(d => photo(d.id)));
+      if (!active()) return [];
       ctx.fillStyle = "#f9f4ea";
       ctx.fillRect(0,0,width,height);
       box(0,0,width,406,0,accent);
@@ -77,46 +81,67 @@ const dishExport = (() => {
       dishPhoto(photos[featured] || photos.find(Boolean),1020,-108,554,554,277);
       ctx.restore();
       text("B A R R E T T ’ S   K I T C H E N", 84, 82, 29, "#ffe3ac", 710, "Georgia", "left", 600);
-      text("今日菜单",78,208,133,"#fffaf0",760,serif,"left",700);
-      text(`${kind}    /    ${people} 人    /    ${items.length} 道`,86,337,39,"#fff1d2",790);
+      text(t("今日菜单"),78,208,lang(133,108),"#fffaf0",760,serif,"left",700);
+      text(lang(`${kind}    /    ${people} 人    /    ${items.length} 道`, `${t(kind)}    /    Table for ${people}    /    ${dishes(items.length)}`),86,337,39,"#fff1d2",790);
       const n = group.length;
       const list = n === 2 || n === 3;
       const cols = n <= 3 ? 1 : n <= 6 ? 2 : 3;
       const rows = Math.ceil(n / cols), gutter = 32;
       const cardW = (width-140-gutter*(cols-1))/cols;
       const cardH = (1612-gutter*(rows-1))/rows;
-      group.forEach((d, i) => {
+      group.forEach((source, i) => {
+        const d = recipe(source);
         const row = Math.floor(i/cols);
         const rowCount = Math.min(cols,n-row*cols);
         const x = 70 + (i%cols+(cols-rowCount)/2)*(cardW+gutter);
         const y = 470 + row*(cardH+gutter);
         box(x,y,cardW,cardH,32,"#fffef9");
-        const imageH = list ? cardH-40 : cardH-(n===1?312:164);
+        const imageH = list ? cardH-40 : cardH-(n===1?312:lang(164,196));
         const imageW = list ? Math.min(630,imageH) : cardW-40;
         dishPhoto(photos[i],x+20,y+20,imageW,imageH,21);
         const tx = list ? x+imageW+76 : x+cardW/2;
         const ty = list ? y+cardH/2-18 : y+imageH+(n===1?115:74);
         const align = list ? "left" : "center";
         const limit = list ? cardW-imageW-110 : cardW-56;
-        if (list) text(pad(p*9+i+1)+"   /   "+d.cat,tx,ty-105,36,accent,limit,"Georgia, "+serif);
-        text(d.name,tx,ty,n===1?90:list?72:cols===2?54:46,"#32271f",limit,serif,align,700);
-        const meta = list ? `${d.serves} 人份${d.mins ? "    ·    约 " + d.mins + " 分钟" : ""}` :
-          `${d.cat}    ·    ${d.serves} 人份`;
-        text(meta,tx,ty+(n<=3?104:56),n<=3?42:31,accent,limit,sans,align);
+        const size = n===1?90:list?72:cols===2?54:46;
+        ctx.font = `700 ${size}px ${serif}`;
+        const lines = [d.name];
+        const words = d.name.split(" ");
+        if (words.length > 1 && ctx.measureText(d.name).width > limit) {
+          let split = 1, shortest = Infinity;
+          for (let k = 1; k < words.length; k++) {
+            const a = words.slice(0,k).join(" "), b = words.slice(k).join(" ");
+            const larger = Math.max(ctx.measureText(a).width, ctx.measureText(b).width);
+            if (larger < shortest) { shortest = larger; split = k; }
+          }
+          lines.splice(0,1,words.slice(0,split).join(" "),words.slice(split).join(" "));
+        }
+        const offset = lines.length === 2 ? size * .55 : 0;
+        if (list) text(pad(p*9+i+1)+"   /   "+d.cat,tx,ty-105-offset,36,accent,limit,"Georgia, "+serif);
+        lines.forEach((label,j)=>text(label,tx,ty-offset+j*size*1.1,size,"#32271f",limit,serif,align,700));
+        const meta = list ? serves(d.serves) + (d.mins ? lang("    ·    约 " + d.mins + " 分钟","    ·    " + d.mins + " min") : "") :
+          d.cat + "    ·    " + serves(d.serves);
+        text(meta,tx,ty+(n<=3?104:56)+offset,n<=3?42:31,accent,limit,sans,align);
       });
       box(70,2132,width-140,2,0,"#dac9ae");
       text(date,72,2186,29,"#776551",360,"Georgia");
-      text("配图由 AI 生成，仅供参考",width/2,2186,26,"#776551",680,sans,"center");
+      text(t("配图由 AI 生成，仅供参考"),width/2,2186,26,"#776551",680,sans,"center");
       text(`${pad(p+1)}    /    ${pad(count)}`,width-72,2186,32,accent,300,"Georgia","right");
       const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", .94));
       if (!blob) throw new Error("无法生成菜单图片");
-      pages.push(new File([blob], `Barrett-菜单-${pad(p+1)}.jpg`, {type: "image/jpeg"}));
+      pages.push(new File([blob], `Barrett-${titles.menu}-${pad(p+1)}.jpg`, {type: "image/jpeg"}));
     }
     canvas.width = canvas.height = 1;
     return pages;
   }
 
-  const titles = {menu:"菜单", list:"食材清单", buy:"补买清单", steps:"制作步骤", all:"完整菜单"};
+  const titles = {
+    get menu() { return t("菜单"); },
+    get list() { return t("食材清单"); },
+    get buy() { return t("补买清单"); },
+    get steps() { return t("制作步骤"); },
+    get all() { return t("完整菜单"); }
+  };
   async function sheets(kind, items, people, lists, active) {
     const result = [];
     const canvas = document.createElement("canvas");
@@ -141,12 +166,12 @@ const dishExport = (() => {
       ctx.font = `500 ${size}px ${sans}`;
       const lines = [];
       let row = "";
-      for (const ch of s) {
+      for (const ch of s.match(/[A-Za-z0-9][A-Za-z0-9’.,°–%-]*|./gu) || []) {
         if (row && ctx.measureText(row + ch).width > limit && !/[。！？，、）℃]/.test(ch)) {
-          lines.push(row);
+          lines.push(row.trimEnd());
           row = "";
         }
-        row += ch;
+        if (row || ch.trim()) row += ch;
       }
       if (row) lines.push(row);
       return lines;
@@ -159,32 +184,33 @@ const dishExport = (() => {
       ctx.fillStyle = accent;
       ctx.fillRect(0,0,width,272);
       line("B A R R E T T ’ S    K I T C H E N",90,67,28,"#ffdfaa",680,600,"left","Georgia");
-      line(title,86,173,86,"#fffdf5",935,700,"left",serif);
+      line(title,86,173,lang(86,Math.min(80, 1850 / title.length)),"#fffdf5",935,700,"left",serif);
       line(caption,width-92,180,38,"#fff5db",425,500,"right");
       y = 330;
     }
     async function finish() {
       rule(height-102);
-      line(titles[kind]+"    /    "+people+" 人桌",92,height-54,30,muted);
+      line(titles[kind]+"    /    "+lang(people+" 人桌","Table for "+people),92,height-54,30,muted);
       line(pad(result.length+1),width-92,height-54,38,accent,320,600,"right","Georgia");
       const blob = await new Promise(resolve => canvas.toBlob(resolve,"image/jpeg",.94));
       if (!blob) throw new Error("生成图片失败");
       result.push(new File([blob],`Barrett-${titles[kind]}-${pad(result.length+1)}.jpg`,{type:"image/jpeg"}));
     }
     if (kind === "steps") {
-      for (const d of items) {
+      for (const source of items) {
+        const d = recipe(source);
         const steps = dishPlanner.directions(d.steps);
-        const start = continued => page(d.name,`${d.serves} 人份   /   ${continued ? "接上页" : steps.length + " 步"}`);
+        const start = continued => page(d.name,serves(d.serves)+"   /   "+(continued ? t("接上页") : steps.length + lang(" 步"," steps")));
         start(false);
         const blocks = steps.map((s,i) => {
           const [body, ...notes] = s.split("【要点】");
           return {number:i+1, body, note:notes.join(" ")};
         });
-        if (d.tip) blocks.push({number:0,body:"厨房笔记",note:d.tip});
+        if (d.tip) blocks.push({number:0,body:t("厨房笔记"),note:d.tip});
         for (const block of blocks) {
           const rows = [
             ...wrap(block.body,43,1240).map(text=>({text, size:43, h:65, color:ink})),
-            ...wrap(block.note ? (block.number ? "要点  " : "") + block.note : "",37,1240)
+            ...wrap(block.note ? (block.number ? t("要点")+"  " : "") + block.note : "",37,1240)
               .map(text=>({text,size:37,h:56,color:muted}))
           ];
           const blockHeight = rows.reduce((sum,r)=>sum+r.h,0) + 43;
@@ -201,7 +227,7 @@ const dishExport = (() => {
               ctx.beginPath();
               ctx.arc(130,y+32,35,0,Math.PI*2);
               ctx.fill();
-              line(block.number ? String(block.number) : "记",130,y+33,34,"white",59,650,"center");
+              line(block.number ? String(block.number) : lang("记","i"),130,y+33,34,"white",59,650,"center");
             }
             line(r.text,204,y+r.h/2,r.size,r.color,1280);
             y += r.h;
@@ -215,23 +241,23 @@ const dishExport = (() => {
     } else {
       const groups = [[lists.need, "需要补买"]];
       if (kind === "list") groups.push([lists.have,"已有食材 · 本桌用量"],[lists.optional,"可选配料"]);
-      const start = () => page(titles[kind],`${items.length} 道菜   /   ${people} 人`);
+      const start = () => page(titles[kind],lang(`${items.length} 道菜   /   ${people} 人`, `${dishes(items.length)}   /   For ${people}`));
       start();
-      const formatAmount = dishPlanner.amount;
+      const formatAmount = (row, buy) => amount(dishPlanner.amount(row, buy));
       for (const [rows, label] of groups) {
         if (!rows.length) continue;
         const buying = rows === lists.need;
         const heading = () => {
-          line(label+"   ·   "+rows.length+" 种",92,y+28,44,accent,1190,650);
+          line(t(label)+"   ·   "+rows.length+lang(" 种",""),92,y+28,44,accent,1190,650);
           y += 86;
         };
         if (y+220 > bottom) { await finish(); start(); }
         heading();
         for (const row of rows) {
           const notes = [];
-          if (kind !== "buy" && buying && row.used) notes.push("总需 "+formatAmount({...row,amount:row.total})+"，已备 "+formatAmount({...row,amount:row.used}));
-          if (row.frying && rows !== lists.optional) notes.push("含备炸油");
-          if (row.marked) notes.push("已购齐");
+          if (kind !== "buy" && buying && row.used) notes.push(lang("总需 ","Total ")+formatAmount({...row,amount:row.total})+lang("，已备 ",", on hand ")+formatAmount({...row,amount:row.used}));
+          if (row.frying && rows !== lists.optional) notes.push(t("含备炸油"));
+          if (row.marked) notes.push(t("已购齐"));
           const rowH = notes.length ? 137 : 93;
           if (y+rowH > bottom) { await finish(); start(); heading(); }
           if (buying) {
@@ -239,7 +265,7 @@ const dishExport = (() => {
             ctx.lineWidth = 3;
             ctx.strokeRect(99,y+27,36,36);
           }
-          line(row.name,buying ? 168 : 99,y+45,43,ink,810);
+          line(t(row.name),buying ? 168 : 99,y+45,43,ink,810);
           line(formatAmount(row,buying),width-100,y+45,43,accent,500,600,"right");
           if (notes.length) line(notes.join("   ·   "),buying ? 168 : 99,y+101,32,muted);
           y += rowH;
@@ -247,7 +273,7 @@ const dishExport = (() => {
         }
         y += 38;
       }
-      if (y === 330) line("必需食材已备齐",92,y+48,48,accent);
+      if (y === 330) line(t("必需食材已备齐"),92,y+48,48,accent);
       await finish();
     }
     canvas.width = canvas.height = 1;
@@ -255,9 +281,9 @@ const dishExport = (() => {
   }
 
   async function documentPages(kind, items, people, lists, active = () => true) {
-    if (kind === "menu") return render(items,people);
+    if (kind === "menu") return render(items,people,active);
     if (kind !== "all") return sheets(kind,items,people,lists,active);
-    const pages = await render(items,people);
+    const pages = await render(items,people,active);
     for (const section of ["list","steps"]) {
       if (!active()) return [];
       pages.push(...await sheets(section,items,people,lists,active));

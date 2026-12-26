@@ -347,7 +347,9 @@ const dishPlanner = (() => {
   function directions(steps) {
     return steps.flatMap(step => {
       const [body, ...detail] = step.split("【要点】");
-      const actions = body.trim().match(/[^。；]*[。；]|[^。；]+$/gu) || [];
+      const actions = /[。；]/.test(body)
+        ? body.trim().match(/[^。；]*[。；]|[^。；]+$/gu) || []
+        : body.trim().replace(/([.!?])\s+(?=[A-Z])/g, "$1\n").split("\n");
       if (!actions.length) return [step];
       if (detail.length) actions[actions.length - 1] += " 【要点】" + detail.join("【要点】");
       return actions;
