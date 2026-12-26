@@ -9,11 +9,11 @@
   <link rel="icon" href="images/dish-menu/bowl.svg" type="image/svg+xml">
   <link rel="preload" href="images/dish-menu/table.webp" as="image">
   <link rel="preload" href="fonts/dish-menu/ma-shan-zheng.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/dish-menu.css?v=7">
+  <link rel="stylesheet" href="css/dish-menu.css?v=8">
   <script defer src="js/dish-recipes.js?v=2"></script>
   <script defer src="js/dish-planner.js?v=7"></script>
   <script defer src="js/dish-export.js?v=2"></script>
-  <script defer src="js/dish-menu.js?v=7"></script>
+  <script defer src="js/dish-menu.js?v=8"></script>
 </head>
 <body>
   <header class="bar">
@@ -58,7 +58,11 @@
   <dialog id="panel" aria-labelledby="panel-title"></dialog>
   <dialog id="recipe" aria-labelledby="recipe-title"></dialog>
   <dialog id="pantry" aria-labelledby="pantry-title">
-    <div class="panel-head"><h2 id="pantry-title">家里有什么？</h2><button class="round" data-action="close" aria-label="关闭食材选择"><span data-icon="close"></span></button></div>
+    <div class="panel-head">
+      <h2 id="pantry-title">家里有什么？</h2>
+      <small id="stock-memory" role="status"></small>
+      <button class="round" data-action="close" aria-label="关闭食材选择"><span data-icon="close"></span></button>
+    </div>
     <div class="stock-controls">
       <label class="search"><span data-icon="search"></span><input id="stock-search" type="search" aria-label="搜索已有食材" placeholder="搜索食材，如鸡蛋、西红柿…" autocomplete="off"></label>
       <div class="stock-mode" role="group" aria-label="食材匹配方式">
@@ -66,7 +70,7 @@
         <button data-action="mode" data-mode="more">允许补买</button>
       </div>
       <p class="hint" id="stock-hint"></p>
-      <div class="stock-count"><span id="stock-count" role="status"></span><button class="plain" data-action="stock-clear">清空</button></div>
+      <div class="stock-count"><span id="stock-count" role="status"></span><button class="plain" data-action="stock-clear">清空库存</button></div>
       <div id="stock-picked"></div>
     </div>
     <div class="panel-body" id="stock-options"></div>

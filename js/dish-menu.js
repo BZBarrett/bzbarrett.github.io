@@ -21,6 +21,7 @@
   };
   let preference = "balanced";
   const key = "barrett.dish-menu.v1";
+  const pantryKey = "barrett.pantry.v1";
   const icons = {
     fridge: '<rect x="5" y="2" width="14" height="19" rx="3"/><path d="M5 10h14M9 6v1m0 6v3m-2 5v1m10-1v1"/>',
     share: '<path d="M12 15V2m-5 5 5-5 5 5M5 10H3v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9h-2"/>',
@@ -52,8 +53,45 @@
 
   const valid = n => Number.isInteger(n) && n > 0 && n <= 6;
   let people = 2, selected = [], bought = new Set();
-  let pantry = new Set(), amounts = new Map(), allowShopping = false;
+  let pantry = new Set(), amounts = new Map(), allowShopping = false, filterPantry = true;
+  let pantrySaved = true;
   const inventory = () => ({pantry, amounts, allowShopping, byId});
+
+  function restorePantry(data) {
+    pantry = new Set(Array.isArray(data?.pantry) ? data.pantry : []);
+    amounts = new Map(Object.entries(data?.amounts || {}).filter(([name,n]) =>
+      pantry.has(name) && Number.isFinite(n) && n >= 0));
+    allowShopping = data?.allowShopping === true;
+    filterPantry = data?.filterPantry !== false;
+  }
+
+  function keepKnownIngredients() {
+    const known = new Set([...pantryGroups.values()].flat());
+    for (const name of pantry) {
+      if (!known.has(name)) {
+        pantry.delete(name);
+        amounts.delete(name);
+      }
+    }
+  }
+
+  // Menu edits (including opening a shared link in another tab) must not
+  // overwrite ingredients saved independently by the picker.
+  function savePantry() {
+    try {
+      localStorage.setItem(pantryKey, JSON.stringify({
+        pantry: [...pantry], amounts: Object.fromEntries(amounts), allowShopping, filterPantry
+      }));
+      pantrySaved = true;
+    } catch { pantrySaved = false; }
+  }
+
+  try {
+    const saved = localStorage.getItem(pantryKey);
+    restorePantry(JSON.parse(saved ?? localStorage.getItem(key)));
+    if (saved === null && pantry.size) savePantry();
+  } catch { pantrySaved = false; }
+
   try {
     const data = JSON.parse(localStorage.getItem(key));
     if (data && valid(data.people) && Array.isArray(data.selected)) {
@@ -63,10 +101,6 @@
       selected = data.selected.filter(x => byId.has(x.id) && valid(x.serves))
         .map(({id, serves}) => ({id, serves}));
       bought = new Set(data.bought || []);
-      if (Array.isArray(data.pantry)) pantry = new Set(data.pantry);
-      amounts = new Map(Object.entries(data.amounts || {}).filter(([name,n]) =>
-        pantry.has(name) && Number.isFinite(n) && n >= 0));
-      allowShopping = data.allowShopping === true;
     }
   } catch { /* Keep working when storage is unavailable. */ }
 
@@ -87,8 +121,9 @@
 
   function save() {
     try {
-      localStorage.setItem(key, JSON.stringify({people, cuisine, preference, selected, bought: [...bought],
-        pantry: [...pantry], amounts:Object.fromEntries(amounts), allowShopping}));
+      // A failed migration must leave the only copy of the old inventory intact.
+      if (!pantrySaved && localStorage.getItem(pantryKey) === null) return;
+      localStorage.setItem(key, JSON.stringify({people, cuisine, preference, selected, bought: [...bought]}));
     } catch { /* No account or remote state is required. */ }
   }
 
@@ -117,7 +152,7 @@
     .replaceAll("马铃薯", "土豆").replaceAll("蛤蜊", "花甲").replaceAll("小油菜", "上海青")
     .replaceAll("青菜", "上海青").replaceAll("三文魚", "三文鱼");
   const stockDialog = $("#pantry");
-  let stockDraft, amountDraft, allowDraft, stockMatches, pantryGroups, planMatches;
+  let stockMatches, pantryGroups, planMatches, stockDirty = false;
   const stockUnits = new Map();
   const stockUnit = name => ({g:"克", ml:"毫升"})[stockUnits.get(name)] || stockUnits.get(name);
   const popular = {
@@ -150,24 +185,40 @@
   }
 
   function pantryBar() {
-    stockMatches = pantry.size ? dishPlanner.matches(ordered, pantry, allowShopping, inventory(), people) : null;
+    stockMatches = pantry.size && filterPantry ? dishPlanner.matches(ordered, pantry, allowShopping, inventory(), people) : null;
     const names = [...new Set([...pantry, ...popular[cuisine]])];
     $("#pantry-bar").innerHTML = `
       <button class="stock-trigger" data-action="pantry">${icon("fridge")}${pantry.size ? "已有 " + pantry.size + " 种" : "家里有什么？"}</button>
       <div class="chip-row">${names.map(name => `<button class="chip" data-action="quick-food" data-food="${name}" aria-pressed="${pantry.has(name)}">${name}${amounts.has(name) ? " " + amounts.get(name) + stockUnit(name) : ""}${icon(pantry.has(name) ? "close" : "plus")}</button>`).join("")}</div>
       <button class="plain stock-all" data-action="pantry">${pantry.size ? "编辑食材" : "全部食材"}${icon("chevron")}</button>
-      ${pantry.size ? `<div class="stock-status"><span>${allowShopping ? "每道最多补买 2 种" : "只看食材齐全的菜"} · ${stockMatches.size} 道</span>
-      <button class="plain" data-action="clear-food">清空</button><button class="plain plan-stock" data-action="plan">${icon("dice")}按食材配餐</button></div>` : ""}`;
+      ${pantry.size ? `<div class="stock-status"><span>${stockMatches ? (allowShopping ? "允许补买" : "食材齐全") + " · " + stockMatches.size + " 道" : "未按库存筛选"}</span>
+      <button class="plain" data-action="clear-food">${filterPantry ? "取消筛选" : "恢复筛选"}</button><button class="plain plan-stock" data-action="pantry-plan">${icon("dice")}按食材配餐</button></div>` : ""}
+      ${pantrySaved ? "" : '<span class="stock-warning" role="status">浏览器无法保存库存，关闭页面后可能丢失。</span>'}`;
   }
 
-  function applyPantry(names, allow, quantities = amounts) {
-    pantry = new Set(names);
-    amounts = new Map([...quantities].filter(([name]) => pantry.has(name)));
-    bought.clear();
-    allowShopping = !!(pantry.size && allow);
+  function refreshPantry() {
+    stockDirty = false;
     pantryBar();
     renderGrid();
-    save();
+    if (panel.open && view === "list") showBasket("list");
+    if (panel.open && view === "plan") showPlan();
+  }
+
+  function pantryChanged(inventoryChanged = true) {
+    if (inventoryChanged && bought.size) {
+      bought.clear();
+      save();
+    }
+    filterPantry = true;
+    savePantry();
+    if (stockDialog.open) stockDirty = true;
+    else refreshPantry();
+  }
+
+  function setPantryFilter(active) {
+    filterPantry = active;
+    savePantry();
+    refreshPantry();
   }
 
   function stockOptions() {
@@ -175,40 +226,44 @@
     $("#stock-options").innerHTML = [...pantryGroups].map(([label, names]) => {
       const hits = names.filter(name => normalize(name).includes(query));
       return hits.length ? `<h3>${label}</h3><div>${hits.map(name => `
-        <button class="chip" data-action="stock-toggle" data-food="${name}" aria-pressed="${stockDraft.has(name)}">${name}</button>`).join("")}</div>` : "";
+        <button class="chip" data-action="stock-toggle" data-food="${name}" aria-pressed="${pantry.has(name)}">${name}</button>`).join("")}</div>` : "";
     }).join("") || '<p class="hint">没找到这种食材，试试更短的关键词。</p>';
     $("#stock-options").scrollTop = 0;
   }
 
   function stockSummary(redraw = true) {
-    const stock = {pantry:stockDraft, amounts:amountDraft, allowShopping:allowDraft, byId};
+    const stock = inventory();
     const n = panel.open && view === "plan" ? guests : people;
-    const count = stockDraft.size ? dishPlanner.matches(ordered, stockDraft, allowDraft, stock, n).size : ordered.length;
+    const count = pantry.size ? dishPlanner.matches(ordered, pantry, allowShopping, stock, n).size : ordered.length;
     const invalid = !redraw && !!$("#stock-picked").querySelector(":invalid");
-    $("#stock-count").textContent = invalid ? "请输入非负数量" : `已选 ${stockDraft.size} 种 · ${n} 人份可做 ${count} 道`;
-    $("#stock-hint").textContent = (allowDraft ? "每道最多补买两种。" : "按整桌用量配餐。") + "数量留空视为够用。调料只在填写数量后参与配餐。";
-    if (redraw) $("#stock-picked").innerHTML = [...stockDraft].reverse().map(name => `
+    $("#stock-count").textContent = invalid ? "请输入非负数量" : `已选 ${pantry.size} 种 · ${n} 人份可做 ${count} 道`;
+    const memory = $("#stock-memory");
+    memory.textContent = !pantrySaved ? "无法保存，仅本次有效" : invalid ? "无效数量未保存" : "本机自动保存";
+    memory.classList.toggle("stock-warning", invalid || !pantrySaved);
+    const clear = stockDialog.querySelector('[data-action="stock-clear"]');
+    clear.textContent = "清空库存";
+    clear.disabled = !pantry.size;
+    delete clear.dataset.confirm;
+    $("#stock-hint").textContent = (allowShopping ? "每道最多补买两种。" : "按整桌用量配餐。") + "数量留空视为够用。调料只在填写数量后参与配餐。";
+    if (redraw) $("#stock-picked").innerHTML = [...pantry].reverse().map(name => `
       <div class="stock-entry">
-        <label>${name}<input type="number" min="0" step="any" inputmode="decimal" data-qty="${name}" aria-label="${name}库存数量（${stockUnit(name)}）" value="${amountDraft.get(name) ?? ""}" placeholder="够用">${stockUnit(name)}</label>
+        <label>${name}<input type="number" min="0" step="any" inputmode="decimal" data-qty="${name}" aria-label="${name}库存数量（${stockUnit(name)}）" value="${amounts.get(name) ?? ""}" placeholder="够用">${stockUnit(name)}</label>
         <button data-food="${name}" data-action="stock-toggle" aria-label="移除${name}">${icon("close")}</button>
       </div>`).join("");
     for (const button of stockDialog.querySelectorAll("[data-mode]")) {
-      button.setAttribute("aria-pressed", (button.dataset.mode === "more") === allowDraft);
+      button.setAttribute("aria-pressed", (button.dataset.mode === "more") === allowShopping);
     }
     for (const button of $("#stock-options").querySelectorAll("button")) {
-      button.setAttribute("aria-pressed", stockDraft.has(button.dataset.food));
+      button.setAttribute("aria-pressed", pantry.has(button.dataset.food));
     }
-    const canSharePortions = !count && n > 1 && dishPlanner.matches(ordered, stockDraft, allowDraft, stock, 1).size > 0;
-    stockDialog.querySelector('[data-action="stock-plan"]').disabled = invalid || !stockDraft.size || (!count && !canSharePortions);
+    const canSharePortions = !count && n > 1 && dishPlanner.matches(ordered, pantry, allowShopping, stock, 1).size > 0;
+    stockDialog.querySelector('[data-action="stock-plan"]').disabled = invalid || !pantry.size || (!count && !canSharePortions);
     const apply = stockDialog.querySelector('[data-action="stock-apply"]');
     apply.disabled = invalid;
-    apply.textContent = panel.open && view === "list" ? "更新清单" : stockDraft.size ? `筛选菜谱 · ${count}` : "查看全部";
+    apply.textContent = panel.open && view === "list" ? "更新清单" : pantry.size ? `筛选菜谱 · ${count}` : "查看全部";
   }
 
   function openPantry() {
-    stockDraft = new Set(pantry);
-    amountDraft = new Map(amounts);
-    allowDraft = allowShopping;
     $("#stock-search").value = "";
     stockOptions();
     stockSummary();
@@ -217,9 +272,33 @@
   $("#stock-search").addEventListener("input", stockOptions);
   $("#stock-picked").addEventListener("input", e => {
     const field = e.target;
-    if (field.value === "") amountDraft.delete(field.dataset.qty);
-    else if (field.validity.valid) amountDraft.set(field.dataset.qty, field.valueAsNumber);
+    if (field.validity.valid) {
+      if (field.value === "") amounts.delete(field.dataset.qty);
+      else amounts.set(field.dataset.qty, field.valueAsNumber);
+      pantryChanged();
+    }
     stockSummary(false);
+  });
+  stockDialog.addEventListener("close", () => {
+    if (stockDirty && !stockDialog.open) refreshPantry();
+  });
+
+  // Keep a previously opened tab from writing an older inventory back.
+  window.addEventListener("storage", event => {
+    if (event.key !== pantryKey && event.key !== null) return;
+    const previous = pantry, quantities = amounts;
+    try {
+      if (event.storageArea !== localStorage) return;
+      restorePantry(JSON.parse(localStorage.getItem(pantryKey)));
+      pantrySaved = true;
+    } catch { return; }
+    keepKnownIngredients();
+    if (previous.size !== pantry.size || [...pantry].some(name =>
+      !previous.has(name) || quantities.get(name) !== amounts.get(name))) bought.clear();
+    if (stockDialog.open) {
+      stockSummary();
+      stockDirty = true;
+    } else refreshPantry();
   });
 
   function stockLabel(id, matches = stockMatches) {
@@ -242,8 +321,7 @@
       : ["猪肉", "鸡肉", "牛肉", "海鲜", "时蔬", "蛋豆", "凉菜", "汤羹", "主食", "甜品"];
     const active = dishRecipes.filter(d => d.cuisine === cuisine);
     pantryGroups = ingredientGroups();
-    const known = new Set([...pantryGroups.values()].flat());
-    pantry = new Set([...pantry].filter(name => known.has(name)));
+    keepKnownIngredients();
     const cats = new Set(active.map(d => d.cat));
     const categories = ["全部", ...new Set([...names.filter(n => cats.has(n)), ...cats])];
     if (!categories.includes(category)) category = "全部";
@@ -742,33 +820,44 @@ function changeAmount(button) {
         if ($("#catalog").getBoundingClientRect().top < 0) $("#catalog").scrollIntoView();
         break;
       case "filter": setCategory(button.textContent); break;
-      case "reset": $("#search").value = ""; applyPantry([], false); setCategory("全部"); break;
+      case "reset": $("#search").value = ""; setPantryFilter(false); setCategory("全部"); break;
       case "pantry": openPantry(); break;
-      case "quick-food": {
-        const name = button.dataset.food;
-        if (pantry.has(name)) pantry.delete(name);
-        else pantry.add(name);
-        applyPantry(pantry, allowShopping);
-        break;
-      }
-      case "clear-food": applyPantry([], false); break;
+      case "clear-food": setPantryFilter(!filterPantry); break;
+      case "quick-food":
       case "stock-toggle": {
         const name = button.dataset.food;
-        if (stockDraft.has(name)) { stockDraft.delete(name); amountDraft.delete(name); }
-        else stockDraft.add(name);
-        stockSummary();
-        $("#stock-picked").scrollTop = 0;
+        if (pantry.has(name)) { pantry.delete(name); amounts.delete(name); }
+        else pantry.add(name);
+        pantryChanged();
+        if (stockDialog.open) {
+          stockSummary();
+          $("#stock-picked").scrollTop = 0;
+        }
         break;
       }
-      case "mode": allowDraft = button.dataset.mode === "more"; stockSummary(); break;
-      case "stock-clear": stockDraft.clear(); amountDraft.clear(); stockSummary(); break;
+      case "mode": allowShopping = button.dataset.mode === "more"; pantryChanged(false); stockSummary(false); break;
+      case "stock-clear":
+        if (!button.dataset.confirm) {
+          button.dataset.confirm = "yes";
+          button.textContent = "确认清空？";
+          break;
+        }
+        pantry.clear();
+        amounts.clear();
+        pantryChanged();
+        stockSummary();
+        break;
+      case "pantry-plan":
       case "stock-plan":
       case "stock-apply":
+        stockDirty = false;
         stockDialog.close();
         $("#search").value = "";
-        applyPantry(stockDraft, allowDraft, amountDraft);
+        filterPantry = true;
+        savePantry();
+        pantryBar();
         setCategory("全部");
-        if (button.dataset.action === "stock-plan") {
+        if (button.dataset.action !== "stock-apply") {
           if (!panel.open) guests = people;
           showPlan();
         } else if (panel.open && view === "list") showBasket("list");
