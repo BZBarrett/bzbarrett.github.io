@@ -11,7 +11,7 @@ const dishExport = (() => {
 
   async function photo(id) {
     const image = new Image();
-    image.src = `images/dish-menu/${id}.webp`;
+    image.src = `images/dish-menu/${id}.webp${String(id).startsWith("week-") ? "?v=2" : ""}`;
     try {
       await image.decode();
       return image;
@@ -76,24 +76,29 @@ const dishExport = (() => {
         text(values[i],x,367,43,cream,208,sans,"center",650);
       });
       items.forEach((m,i) => {
-        const x = 80+i*484;
+        const x = 80+i*484+(3-items.length)*242;
         dishPhoto(photos[i],x,526,456,456,28);
         text(m.name,x+228,1048,37,green,450,sans,"center",700);
-        text(dishWeek.amounts(m.macros)[0]+"  ·  "+lang("蛋白质 ","")+Math.round(m.macros[1])+lang(" 克"," g protein"),x+228,1110,30,muted,446,sans,"center");
+        text(dishWeek.amounts(m.macros)[0]+"  ·  "+lang("蛋白质 ","")+Math.round(m.macros[1])+lang(" 克"," g protein")+"  ·  "+lang(m.serves+" 份",serves(m.serves)),x+228,1110,30,muted,446,sans,"center");
       });
-      const columns = [181,488,886,1300];
+      const cell = (width-328)/week.perDay;
+      const column = j => 248+(j+0.5)*cell;
+      const rowH = 610/week.dayCount;
       box(80,1190,width-160,98,18,green);
-      [lang("日期","Day"),...dishWeek.times()].forEach((name,i) => text(name,columns[i],1239,36,cream,360,sans,"center",600));
+      text(lang("日期","Day"),164,1239,36,cream,150,sans,"center",600);
+      dishWeek.times(week).forEach((name,i) => text(name,column(i),1239,36,cream,cell-12,sans,"center",600));
       week.days.forEach(({label,meals},i) => {
-        const y = 1288 + i*122;
-        if (i%2 === 0) box(80,y,width-160,122,10,sage);
-        text(label,columns[0],y+61,38,green,156,sans,"center",650);
-        meals.forEach((m,j) => text(m.short,columns[j+1],y+61,36,"#342e24",375,sans,"center"));
+        const y = 1288 + i*rowH;
+        if (i%2 === 0) box(80,y,width-160,rowH,10,sage);
+        text(label,164,y+rowH/2,38,green,156,sans,"center",650);
+        meals.forEach((m,j) => text(m.short,column(j),y+rowH/2,week.perDay>4 ? 30 : 36,"#342e24",cell-12,sans,"center"));
       });
-      text(lang(`每套做 ${week.batch} 份  ·  燕麦和糙米按干重，肉和蔬果按生净重，熟豆沥干后称重。`,
-        `${week.batch} servings of each meal  ·  Weigh grains dry, meat and produce raw, and beans cooked and drained.`),
+      const allocation = week.legacy ? lang("原版餐表","Original schedule") : week.breakfast ? lang("早餐单独安排","Separate breakfast") : lang("各餐均分目标","Equal meal targets");
+      text(dishWeek.themes()[week.plan]+"  ·  "+allocation+"  ·  "+lang(`每天 ${week.perDay} 餐，共备 ${week.totalBoxes} 盒`,`${week.perDay} per day · ${week.totalBoxes} boxes total`),
         80,1987,33,green,width-160,sans,"left",600);
-      text(lang("营养为每人估算值，请根据体重、训练量和目标调整。","Estimates per person. Adjust portions to your weight, training and goals."),80,2065,32,muted,width-160);
+      const goals = dishWeek.amounts(week.target).map((v,i) => dishWeek.nutrients()[i]+" "+v).join("  ·  ");
+      text(week.auto ? lang("每日目标  ·  ","Daily targets  ·  ")+goals :
+        lang("营养为每人估算值，请根据体重、训练量和目标调整。","Estimates per person. Adjust portions to your weight, training and goals."),80,2065,32,muted,width-160);
       box(80,2130,width-160,2,0,"#d6cebb");
       text("USDA FoodData Central    /    SR Legacy",80,2184,27,muted,950);
       text(date,width-80,2184,30,muted,420,"Georgia","right");
@@ -288,12 +293,19 @@ const dishExport = (() => {
       const start = () => {
         page(titles[kind],week ? week.caption : lang(`${items.length} 道菜   /   ${people} 人`, `${dishes(items.length)}   /   For ${people}`));
         if (week) {
-          line(lang("选脱脂原味希腊酸奶、去皮鸡胸、九成瘦牛肉末和大鸡蛋。白豆按沥干重。","Nonfat plain Greek yogurt, skinless chicken, 90% lean beef, large eggs and drained beans."),92,y,33,muted);
-          y += 45;
+          for (const note of wrap(dishWeek.weightNote(week),31,width-184)) {
+            line(note,92,y,31,muted);
+            y += 43;
+          }
         }
       };
       start();
       const formatAmount = (row, buy) => amount(dishPlanner.amount(row, buy));
+      const nonempty = groups.filter(([rows]) => rows.length);
+      const entries = nonempty.flatMap(([rows]) => rows);
+      const annotated = entries.filter(row => row.marked || (kind==="list" && row.used && lists.need.includes(row))).length;
+      const spacing = week ? Math.min(69,Math.max(58,Math.floor(
+        (bottom-y-87*nonempty.length-44*annotated) / Math.max(1,entries.length)))) : 93;
       for (const [rows, label] of groups) {
         if (!rows.length) continue;
         const buying = rows === lists.need;
@@ -301,16 +313,17 @@ const dishExport = (() => {
           line(t(label)+"   ·   "+rows.length+lang(" 种",""),92,y+28,44,accent,1190,650);
           y += week ? 71 : 86;
         };
-        if (y+220 > bottom) { await finish(); start(); }
+        const firstNote = rows[0].marked || (buying && kind==="list" && rows[0].used);
+        if (y+(week ? 71+spacing+(firstNote ? 44 : 0) : 220) > bottom) { await finish(); start(); }
         heading();
         for (const row of rows) {
           const notes = [];
           if (kind !== "buy" && buying && row.used) notes.push(lang("总需 ","Total ")+formatAmount({...row,amount:row.total})+lang("，已备 ",", on hand ")+formatAmount({...row,amount:row.used}));
           if (row.frying && rows !== lists.optional) notes.push(t("含备炸油"));
           if (row.marked) notes.push(t("已购齐"));
-          const rowH = (week ? 69 : 93) + (notes.length ? 44 : 0);
+          const rowH = spacing + (notes.length ? 44 : 0);
           if (y+rowH > bottom) { await finish(); start(); heading(); }
-          const center = y + (week ? 34 : 45);
+          const center = y + (week ? spacing/2 : 45);
           if (buying) {
             ctx.strokeStyle = "#bba98f";
             ctx.lineWidth = 3;

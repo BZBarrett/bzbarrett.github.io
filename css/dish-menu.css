@@ -668,12 +668,9 @@ div.shop-row {cursor: default}
 }
 /* Five-day meal prep */
 .hero-controls {flex-wrap: wrap}
-.week-launch {
-  display: flex; align-items: center; gap: 8px; padding: 0 20px; height: 46px; border-radius: 30px;
-  background: #263a2bf2; border: 1px solid #f5e5bd9c; color: #fff5d9; font-weight: 600;
-}
-.week-launch:hover {background: #385c41}
-.week-launch svg {color: #e4d497}
+.cuisines .week-launch {color: #31553d}
+.cuisines .week-launch:hover {background: #fffdfa}
+.cuisines .week-launch [data-icon] {display: contents}
 #workweek {--red: #31553d; width: min(880px,96%); height: min(950px,93dvh); max-height: 96dvh}
 #workweek .panel-head {padding-block: 17px 3px}
 #workweek .panel-head small {font-size: 13px; color: var(--muted)}
@@ -694,9 +691,9 @@ div.shop-row {cursor: default}
 .week-totals dt {color: #dce8d4; font-size: 12px}
 .week-totals dd {font: bold 24px/1.3 Georgia,serif; font-variant-numeric: tabular-nums}
 .week-totals small {margin-left: 4px; font: 12px system-ui,sans-serif}
-.week-cards {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; margin: 16px 0}
+.week-cards {display: grid; grid-template-columns: repeat(var(--boxes),minmax(0,1fr)); gap: 14px; margin: 0 auto 14px; max-width: calc(var(--boxes) * 280px)}
 .week-cards button {display: flex; flex-direction: column; text-align: left; border-radius: 15px; overflow: hidden; background: var(--paper); border: 1px solid var(--line)}
-.week-cards img {width: 100%; height: clamp(109px,15vh,154px)}
+.week-cards img {width: 100%; aspect-ratio: 1; height: auto; object-fit: contain; max-height: 210px; background: #f7eee5}
 .week-cards strong {font-size: 15px; padding: 9px 12px 3px; line-height: 1.35}
 .week-cards button > span {margin-top: auto; color: var(--muted); font-size: 13px; line-height: 1.4; padding: 0 12px 11px}
 .week-cards span span::before {content: " · "}
@@ -733,7 +730,6 @@ div.shop-row {cursor: default}
 #pantry.for-week :is(.stock-mode,[data-action="stock-plan"],[data-action="stock-clear"]) {display:none}
 #pantry.for-week .panel-foot {grid-template-columns: 1fr}
 @media (max-width: 850px) {
-  .week-launch {font-size: 14px; height: 40px; padding: 0 16px}
   .week-cards strong {font-size: 14px}
   .week-cards button > span {font-size: 12px}
 }
@@ -753,9 +749,8 @@ div.shop-row {cursor: default}
   .week-totals dl > div:first-child {border: 0}
   .week-totals dd {font-size: clamp(15px,4.4vw,21px)}
   .week-totals small {font-size: 10px; margin-left: 2px}
-  .week-cards {gap: 6px; margin: 12px 0}
+  .week-cards {gap: 6px; margin-bottom: 12px}
   .week-cards button {border-radius: 11px}
-  .week-cards img {height: auto; aspect-ratio: 1.12}
   .week-cards strong {font-size: 13px; padding: 7px 6px 4px}
   .week-cards button > span {font-size: 11px; padding: 0 6px 8px}
   .week-cards span span {display: block}
@@ -774,4 +769,129 @@ div.shop-row {cursor: default}
   #workweek .panel-head {padding-inline: 11px}
   :lang(en) #week-title {font-size: 16px}
   :lang(en) .week-sizes button {padding-inline: 4px; font-size: 12px}
+}
+/* Personal targets and rotating menus */
+.week-sizes {margin-left: auto}
+.week-options .auto-plan, .breakfast-line, .morning, .week-rotate {display: flex; align-items: center}
+.week-options .auto-plan {
+  background: #31553d; height: 38px; color: white; padding-inline: 17px; gap: 7px;
+  border-radius: 28px; font-weight: 600; font-size: 14px; margin-left: 8px;
+}
+.week-options .auto-plan:hover {background: #203c2b}
+.auto-plan[aria-pressed=true] svg {color: #fcdc94}
+.breakfast-line {justify-content: space-between; gap: 8px; margin: 0 2px 13px; flex-wrap: wrap}
+.breakfast-line small {color: var(--muted); font-size: 13px}
+.morning {gap: 8px; font-size: 14px; cursor: pointer}
+.morning input {width: 18px; height: 18px; margin: 0; accent-color: #31553d}
+.week-totals dl div > small {font: 12px/1.25 system-ui,sans-serif; color: #ffe3ae}
+.week-rotate {justify-content: space-between; margin: 6px 2px; gap: 4px; font-size: 15px}
+.week-rotate small {font: 600 12px/1.2 system-ui,sans-serif; letter-spacing: .06em; color: var(--muted); margin-right: 12px}
+.week-rotate .plain {font-size: 14px; white-space: nowrap}
+#week-profile {--red: #31553d; width: min(540px,95%); max-height: 95dvh}
+#week-profile .panel-head {padding-bottom: 0}
+#week-profile .panel-foot {padding-block: 13px max(13px,env(safe-area-inset-bottom))}
+#week-profile .primary:enabled:hover {background: #203c2b}
+#week-profile .hint, .profile-notes {line-height: 1.6; margin-block: 9px 15px}
+#profile-form {display: grid; gap: 14px; font-size: 14px; font-weight: 600}
+#profile-form label {min-width: 0}
+#profile-form :is(input[type=number],select) {
+  display: block; width: 100%; font-size: 16px; font-weight: 400; margin-top: 5px; height: 43px;
+  background: #fff; border: 1px solid #dcd5c7; border-radius: 10px; padding: 0 10px; text-overflow: ellipsis;
+}
+#profile-form input::placeholder, .measurements small {color: var(--muted); font-size: 13px; font-weight: 400}
+#profile-form fieldset {margin: 0; border: none; padding: 0}
+#profile-form legend {padding: 0; margin-bottom: 5px}
+.goal-options, .measurements {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px}
+.goal-options label {position: relative}
+.goal-options input {position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer}
+.goal-options span {display: block; text-align: center; border-radius: 10px; background: var(--paper); border: 1px solid var(--line); padding-block: 10px}
+.goal-options :checked + span {background: #31553d; color: white; border-color: #31553d}
+.goal-options :focus-visible + span {outline: 3px solid #338697}
+#profile-result {display: grid; gap: 3px; margin-top: 16px; padding: 14px 17px; background: #edf2e7; color: var(--red); border-radius: 14px; font-size: 14px}
+#profile-result strong {font: 700 23px/1.45 var(--serif)}
+.profile-notes {font-size: 13px; color: var(--muted)}
+.profile-notes summary {color: var(--red); font-weight: 600; cursor: pointer}
+.profile-notes p {margin-block: 7px}
+@media (max-width: 640px) {
+  .week-options {display: grid; grid-template-columns: auto 1fr; gap: 10px 7px; margin-bottom: 10px}
+  .week-options .auto-plan {grid-area: 2/2; margin: 0; justify-content: center}
+  .week-options .week-sizes {grid-column: 1; margin: 0}
+  .week-options .week-sizes button {flex: 1; height: 29px}
+  .breakfast-line small {font-size: 12px}
+  .morning {font-size: 13px; gap: 6px}
+  .week-totals dl div > small {font-size: 10px}
+  .week-rotate {font-size: 13px; margin-block: 4px}
+  .week-rotate small {font-size: 11px; margin-right: 7px}
+  .week-rotate .plain {font-size: 13px; gap: 5px}
+  .goal-options, .measurements {gap: 5px}
+  #profile-form {gap: 10px}
+  #profile-form :is(input[type=number],select) {padding-inline: 6px}
+  #profile-form small, #profile-form input::placeholder {font-size: 11px}
+  #week-profile .hint, .profile-notes {font-size: 12px}
+  #profile-result {font-size: 13px; padding: 10px 12px}
+}
+@media (max-width: 374px) {
+  .goal-options span {font-size: 12px}
+  #week-profile .panel-body {padding-inline: 11px}
+  .week-rotate small {letter-spacing: 0}
+}
+#profile-form #activity-note {display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 5px}
+/* Keep meal prep beside the two cuisines and give the search box its own space. */
+@media (min-width: 761px) and (max-width: 924px) {
+  .top .cuisines button {padding-inline: 7px; font-size: 13px}
+  .top .cuisines svg, .top #basket [data-icon] {display: none}
+  .top #basket {padding-inline: 10px}
+}
+@media (min-width: 761px) and (max-width: 840px) {
+  .top {height: auto; display: grid; grid-template-columns: 1fr auto auto; gap: 8px; padding: 10px 0}
+  .top .cuisines {grid-column: 1; grid-row: 2; z-index: 1}
+  .top .search {grid-column: 1/-1; grid-row: 2; width: calc(100% - 245px); margin-left: 245px}
+}
+@media (max-width: 760px) {
+  .top .cuisines {grid-column: 1/-1; grid-row: 2}
+  .top .search, :lang(en) .top .search {margin-left: 257px; width: calc(100% - 257px)}
+}
+@media (max-width: 490px) {
+  .top .cuisines {margin: 0; justify-content: space-evenly}
+  .top .cuisines button {flex: 1; padding-inline: 4px}
+  .top .cuisines svg {display: block}
+  .top .search, :lang(en) .top .search {grid-row: 3; margin: 0; width: 100%}
+  .bar .top {gap: 7px 5px; padding-block: 9px}
+  .top .search {height: 36px}
+}
+.week-counts, .week-counts label {display: flex; align-items: center; gap: 12px}
+.week-counts label {font-size: 14px; white-space: nowrap; gap: 6px; color: var(--muted)}
+.week-counts select {border-radius: 12px; background: var(--paper); border: 1px solid var(--line); height: 38px; padding: 0 5px; color: var(--ink); font-size: 16px; font-weight: 600}
+#workweek .week-grid:not(:has(.round)) th:last-child {width: auto}
+@media (min-width: 641px) and (max-width: 865px) {
+  .week-sizes button {padding-inline: 9px}
+  .week-counts {gap: 7px}
+  .week-options .auto-plan {padding-inline: 11px; margin: 0}
+}
+@media (max-width: 785px) {
+  .week-options {display: grid; grid-template-columns: 3fr 2fr; gap: 9px}
+  .week-counts {grid-column: 1/-1; justify-content: space-between; gap: 5px}
+  .week-counts label {font-size: 13px; gap: 3px}
+  .week-options .auto-plan {margin: 0; justify-content: center}
+  .week-options .week-sizes {margin: 0}
+  .week-options .week-sizes button {flex: 1; padding-inline: 5px}
+}
+@media (max-width: 640px) {
+  #workweek .many-meals thead {display: none}
+  #workweek .many-meals tbody {display: grid; gap: 9px}
+  #workweek .many-meals tr {
+    display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px 3px;
+    border: 1px solid var(--line); padding: 0 7px 8px; border-radius: 12px; position: relative;
+  }
+  #workweek .many-meals th {grid-column: 1/-1; text-align: left; background: #eff3ea; width: auto; padding: 9px 12px; margin-inline: -7px; border-radius: 11px 11px 0 0}
+  #workweek .many-meals td:last-child {position: absolute; right: 5px; top: 0}
+  .many-meals td[data-slot]::before {display: block; content: attr(data-slot); font-size: 11px; color: var(--muted)}
+  .many-meals td[data-slot] button {min-height: 26px}
+}
+@media (max-width: 390px) {
+  .week-counts label {font-size: 12px}
+  .week-counts select {padding-inline: 1px}
+  #workweek .week-counts .stepper button {width: 25px}
+  :lang(en) #workweek .week-counts .stepper span {padding-inline: 0; font-size: 12px}
+  .week-options .auto-plan {padding-inline: 7px; font-size: 13px}
 }

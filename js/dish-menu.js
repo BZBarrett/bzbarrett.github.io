@@ -67,6 +67,7 @@
   const pantryKey = "barrett.pantry.v1";
   const icons = {
     calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/>',
+    target: '<circle cx="11" cy="13" r="9"/><circle cx="11" cy="13" r="5"/><path d="M11 13 21 3m-4 0h4v4"/>',
     fridge: '<rect x="5" y="2" width="14" height="19" rx="3"/><path d="M5 10h14M9 6v1m0 6v3m-2 5v1m10-1v1"/>',
     share: '<path d="M12 15V2m-5 5 5-5 5 5M5 10H3v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9h-2"/>',
     download: '<path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/>',
@@ -151,7 +152,7 @@
   let category = "全部", view = "", currentId, portions, draft = [], guests;
   const locked = new Set();
   const isPicked = id => selected.find(x => x.id === id);
-  const img = id => `images/dish-menu/${id}.webp`;
+  const img = id => `images/dish-menu/${id}.webp${String(id).startsWith("week-") ? "?v=2" : ""}`;
   const time = m => (m >= 60 ? Math.floor(m / 60) + lang(" 小时"," hr") : "") +
     (m % 60 ? (m >= 60 ? " " : "") + m % 60 + lang(" 分钟"," min") : "");
   const clock = d => !d.mins ? "" : `<span class="time">${icon("clock")}${time(d.mins)}</span>`;
@@ -219,12 +220,15 @@
       for (const name of dishPlanner.ingredients(d)) counts.set(name, (counts.get(name) || 0) + 1);
     }
     for (const name of dishWeek.names) stockUnits.set(name, dishWeek.unit(name));
-    counts.set("燕麦片", (counts.get("燕麦片") || 0) + 1);
+    for (const name of ["燕麦片","全麦吐司","香蕉","蓝莓","火鸡肉末","库斯库斯"]) {
+      if (!counts.has(name)) counts.set(name,1);
+    }
     for (const [name] of [...counts].sort((a, b) => b[1] - a[1])) {
       const group = /高汤|酱|淀粉|粉丝|面粉|面包糠/.test(name) ? "干货与其他" :
         /肉|猪|鸡|牛排|牛肩|牛肋|牛里|腿|肋排|蛋$|豆腐|培根/.test(name) ? "肉蛋与豆制品" :
         /虾|鱼|花甲|扇贝/.test(name) ? "鱼虾海鲜" :
-        /米饭|米$|红薯$|土豆$|面$|粉$|法棍|吐司|汤圆|面团|藜麦|燕麦/.test(name) ? "主食与谷物" :
+        /米饭|米$|红薯$|土豆$|面$|粉$|法棍|吐司|汤圆|面团|藜麦|燕麦|库斯库斯/.test(name) ? "主食与谷物" :
+        /香蕉|蓝莓/.test(name) ? "蔬菜水果" :
         /奶|乳|巧克力|饼干|可可|咖啡|吉利丁|芝麻|核桃|松子|腰果|花生|酒酿/.test(name) ? "乳品与烘焙" :
         /菜|葱|黄瓜|南瓜|柠檬|番茄|西芹|菇|木耳|豆|椒|荠|笋|茄|薯|蔬|萝卜|蒜苗|葫芦|芥蓝|罗勒|橄榄|葡萄$|果|草莓|覆盆子|玉米/.test(name) ? "蔬菜水果" : "干货与其他";
       if (!groups.has(group)) groups.set(group, []);
@@ -274,7 +278,7 @@
 
   function stockOptions() {
     const query = normalize($("#stock-search").value.trim());
-    const groups = weekDialog.open ? [[lang("本周食材","Weekly ingredients"),dishWeek.names]] : [...pantryGroups];
+    const groups = weekDialog.open ? [[lang("本周食材","Weekly ingredients"),weekIngredients]] : [...pantryGroups];
     $("#stock-options").innerHTML = groups.map(([label, names]) => {
       const hits = names.filter(name => normalize(dishLanguage.index(name)).includes(query));
       return hits.length ? `<h3>${t(label)}</h3><div>${hits.map(name => `
@@ -297,7 +301,7 @@
     clear.disabled = !pantry.size;
     delete clear.dataset.confirm;
     $("#stock-hint").textContent = (allowShopping ? t("每道最多补买两种。") : t("按整桌用量配餐。")) + t("数量留空视为够用。调料只在填写数量后参与配餐。");
-    const picked = [...pantry].filter(name => !weekDialog.open || dishWeek.names.includes(name));
+    const picked = [...pantry].filter(name => !weekDialog.open || weekIngredients.includes(name));
     if (redraw) $("#stock-picked").innerHTML = picked.reverse().map(name => `
       <div class="stock-entry">
         <label><span>${t(name)}</span><input type="number" min="0" step="any" inputmode="decimal" data-qty="${name}" aria-label="${t(name)}${lang("库存数量"," in pantry")} (${stockUnit(name)})" value="${amounts.get(name) ?? ""}" placeholder="${t("够用")}">${stockUnit(name)}</label>
@@ -776,6 +780,8 @@
   window.addEventListener("hashchange", sharedMenu);
 
   const weekDialog = $("#workweek");
+  const profileDialog = $("#week-profile");
+  let weekIngredients = [];
   const weekKey = "barrett.meal-prep.v1";
   let weekTab = "days", weekSettings = dishWeek.settings(), weekBought = new Map();
   function saveWeek() {
@@ -786,10 +792,11 @@
   function openWeek(incoming) {
     let stored;
     try { stored = JSON.parse(localStorage.getItem(weekKey)); } catch { /* Session only. */ }
-    if (incoming || stored) {
+    if (incoming || stored || weekDialog.dataset.shared) {
       weekSettings = dishWeek.settings(incoming || stored);
-      weekBought = new Map(Object.entries(incoming ? {} : stored.bought || {}));
+      weekBought = new Map(Object.entries(incoming ? {} : stored?.bought || {}));
     }
+    weekDialog.dataset.shared = incoming ? "1" : "";
     showWeek("days");
     if (!weekDialog.open) weekDialog.showModal();
     weekDialog.querySelector(".panel-body").scrollTop = 0;
@@ -800,7 +807,7 @@
   function changeWeek(patch) {
     if (Object.entries(patch).every(([k,v]) => weekSettings[k] === v)) return;
     weekSettings = dishWeek.settings({...weekSettings,...patch});
-    if (!Object.hasOwn(patch,"swaps")) weekBought.clear();
+    if (Object.keys(patch).some(key => !["swaps","plan","breakfast","legacy"].includes(key))) weekBought.clear();
     saveWeek();
     showWeek();
   }
@@ -812,6 +819,17 @@
     return dishPlanner.stockList(week.rows,inventory(),marked);
   }
   weekDialog.addEventListener("change", e => {
+    const field = e.target.dataset.schedule;
+    if (field === "perDay" || field === "dayCount") {
+      changeWeek({[field]:Number(e.target.value),legacy:false});
+      weekDialog.querySelector(`[data-schedule="${field}"]`).focus({preventScroll:true});
+      return;
+    }
+    if (e.target.id === "week-breakfast") {
+      changeWeek({breakfast:e.target.checked,legacy:false});
+      $("#week-breakfast").focus({preventScroll:true});
+      return;
+    }
     if (!e.target.matches(".shop-row input")) return;
     const key = e.target.value;
     if (e.target.checked) {
@@ -830,43 +848,151 @@
   }
 
   const weekLink = (href,label) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  // Raw measurements live only in the open page. Save just the computed
+  // targets with the plan, and retain partially typed inputs on translation.
+  function readProfile() {
+    const form = $("#profile-form");
+    if (!form) return null;
+    const {age,height,weight,sex,activity,goal} = form.elements;
+    return {age:age.valueAsNumber,height:height.valueAsNumber,weight:weight.valueAsNumber,
+      sex:sex.value,activity:Number(activity.value),goal:Number(goal.value)};
+  }
+  function updateProfile() {
+    const fields = readProfile();
+    $("#activity-note").textContent = dishWeek.activityNotes()[fields.activity];
+    const result = dishWeek.estimate(fields);
+    const output = $("#profile-result");
+    const complete = $("#profile-form").matches(":valid");
+    $("#week-generate").disabled = !complete || !!result.error;
+    if (!complete || result.error) {
+      const invalid = $("#profile-form input:invalid:not(:placeholder-shown)");
+      output.textContent = invalid ? invalid.validationMessage :
+        complete ? result.error : lang("填写资料后可预览每日营养目标。","Complete your details to preview your daily targets.");
+      return;
+    }
+    const values = dishWeek.amounts(dishWeek.targets(result.energy,result.protein));
+    output.innerHTML = `<small>${lang("维持热量约 ","Maintenance ≈ ")}${result.maintenance} kcal · ${dishWeek.goals()[fields.goal]} ${["−10%","±0%","+5%"][fields.goal]}</small>
+      <strong>${values[0]} ${lang("/ 天","/ day")}</strong>
+      <span>${values.slice(1).map((value,i) => dishWeek.nutrients()[i+1]+" "+value).join(" · ")}</span>`;
+  }
+  function showProfile() {
+    const previous = $("#profile-form");
+    const offset = profileDialog.open ? profileDialog.querySelector(".panel-body").scrollTop : 0;
+    const split = profileDialog.open ? $("#profile-breakfast").checked : weekSettings.breakfast;
+    const field = (key,label,min,max,unit) => `<label>${label} <small>${unit}</small>
+      <input name="${key}" type="number" inputmode="${key==="age"?"numeric":"decimal"}" min="${min}" max="${max}"
+        step="${key==="age"?"1":"0.1"}" placeholder="${min}–${max}" required></label>`;
+    profileDialog.innerHTML = `<div class="panel-head"><h2 id="profile-title">${lang("自动配餐","Auto plan")}</h2>${close("自动配餐")}</div>
+      <div class="panel-body">
+        <p class="hint">${lang("适用于 19 岁及以上健康成人。孕期、哺乳期或有特殊饮食需求时，请咨询专业人士。","For healthy adults aged 19+. Seek individual advice for pregnancy, breastfeeding or special dietary needs.")}</p>
+        <form id="profile-form" autocomplete="off">
+          <fieldset><legend>${lang("健身目标","Fitness goal")}</legend><div class="goal-options">
+            ${dishWeek.goals().map((label,i) => `<label><input name="goal" type="radio" value="${i}" ${i===(weekSettings.auto?.goal ?? 1)?"checked":""}><span>${label}</span></label>`).join("")}
+          </div></fieldset>
+          <div class="measurements">
+            ${field("height",lang("身高","Height"),120,230,"cm")}
+            ${field("weight",lang("体重","Weight"),35,250,"kg")}
+            ${field("age",lang("年龄","Age"),19,100,lang("岁","yr"))}
+          </div>
+          <label>${lang("公式使用的性别","Sex for the equation")}
+            <select name="sex" required>
+              <option value="">${lang("请选择","Choose…")}</option><option value="female">${lang("女性","Female")}</option>
+              <option value="male">${lang("男性","Male")}</option>
+            </select>
+          </label>
+          <label>${lang("平均每日活动量（包括工作和运动）","Typical daily activity, including work and training")}
+            <select name="activity" aria-describedby="activity-note">${dishWeek.activities().map((label,i) => `<option value="${i}">${label}</option>`).join("")}</select>
+            <small id="activity-note"></small>
+          </label>
+          <label class="morning"><input id="profile-breakfast" type="checkbox" ${split?"checked":""} ${weekSettings.perDay===1?"disabled":""}>${lang("早餐单独安排","Separate breakfast")}</label>
+        </form>
+        <div id="profile-result" role="status"></div>
+        <p class="hint">${lang("按一人估算，人数只扩大备餐量。身高、体重、年龄、性别及活动量只在本页计算。本机保存目标，分享链接仅带份量目标与餐表设置。","Targets are for one person. Guest count scales quantities. Measurements and activity stay on this page. This browser stores the targets. Links include portion targets and schedule settings only.")}</p>
+        <details class="profile-notes"><summary>${lang("计算方法与适用范围","How targets are estimated")}</summary>
+          <p>${lang("采用成人每日能量需求估算公式（EER），已含活动消耗。配餐预设为减脂 −10%、维持不变、增肌 +5%。维持期蛋白质按每天每公斤体重 1.6 克，其他两档 1.8 克，最多占能量的 27%。脂肪占 28%，其余为碳水。","The adult EER equation includes activity. Planning presets use −10% for fat loss, no change for maintenance and +5% for muscle gain. Protein is set to 1.6 g/kg for maintenance or 1.8 g/kg otherwise, capped at 27% of energy. Fat gets 28%, with the balance from carbs.")}</p>
+          <p>${lang("默认把全天目标均分给每天的餐次。早餐单独安排时，早餐占均份的 75%，其余各餐平分剩余目标。额外饮料和加餐未计入，请结合训练表现和体重趋势调整。","The daily target is split equally. A separate breakfast gets 75% of one equal share. Other meals split the remainder. Extra snacks and drinks are excluded. Adjust to training and weight trends.")}</p>
+          ${weekLink("https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/equations-estimate-energy-requirement.html",lang("加拿大卫生部 EER","Health Canada EER"))} ·
+          ${weekLink("https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/",lang("NIH 运动营养","NIH sports nutrition"))}
+        </details>
+      </div>
+      <div class="panel-foot"><button class="primary" id="week-generate" type="submit" form="profile-form">${lang("生成一周工作餐","Generate week")}${icon("arrow")}</button></div>`;
+    if (previous) {
+      const next = $("#profile-form");
+      for (const name of ["height","weight","age","sex","activity","goal"]) {
+        next.elements.namedItem(name).value = previous.elements.namedItem(name).value;
+      }
+    }
+    updateProfile();
+    if (!profileDialog.open) profileDialog.showModal();
+    profileDialog.querySelector(".panel-body").scrollTop = offset;
+  }
+  profileDialog.addEventListener("input",updateProfile);
+  profileDialog.addEventListener("submit", event => {
+    event.preventDefault();
+    const auto = dishWeek.estimate(readProfile());
+    if (auto.error) return;
+    const breakfast = $("#profile-breakfast").checked;
+    profileDialog.close();
+    changeWeek({auto,breakfast,legacy:false});
+    weekDialog.querySelector(".panel-body").scrollTop = 0;
+  });
+
   function weekOverview(week) {
-    const {size,people,days,daily,meals} = week;
-    const swap = lang("对调午餐和晚餐","Swap lunch and dinner");
+    const {size,people,days,daily,meals,plan,breakfast,auto,target,perDay,dayCount,canSwap} = week;
+    const swap = perDay<=3 ? lang("对调午餐和晚餐","Swap lunch and dinner") : lang("对调两餐","Swap two meals");
+    const times = dishWeek.times(week);
+    const selector = (field,title,count,max) => `<label>${title}
+      <select data-schedule="${field}" aria-label="${title}">${Array.from({length:max},(_,i) =>
+        `<option value="${i+1}" ${i+1===count?"selected":""}>${i+1}</option>`).join("")}</select></label>`;
     const values = dishWeek.amounts(daily);
-    return `<div class="week-options">${stepper("week",people)}
+    return `<div class="week-options">
+      <div class="week-counts">${stepper("week",people)}
+        ${selector("perDay",lang("每天几餐","Meals/day"),perDay,6)}
+        ${selector("dayCount",lang("备餐天数","Days"),dayCount,7)}
+      </div>
       <div class="week-sizes" role="group" aria-label="${lang("每餐份量","Serving size")}">
-        ${dishWeek.labels().map((label,i) => `<button data-action="week-size" data-id="${i}" aria-pressed="${i===size}">${label}</button>`).join("")}
-      </div></div>
+        ${dishWeek.labels().map((label,i) => `<button data-action="week-size" data-id="${i}" aria-pressed="${!auto && i===size}">${label}</button>`).join("")}
+      </div>
+      <button data-action="week-auto" aria-pressed="${!!auto}" class="auto-plan">${icon("target")}${lang("自动配餐","Auto plan")}</button></div>
+      <div class="breakfast-line">
+        <label class="morning"><input id="week-breakfast" type="checkbox" ${breakfast?"checked":""} ${perDay===1?"disabled":""}>${lang("早餐单独安排","Separate breakfast")}</label>
+        <small>${week.legacy ? lang("原版餐表","Original schedule") : perDay===1 ? lang("一餐包含全天目标","Full daily target in one meal") :
+          breakfast ? lang(`早餐 ${+(week.breakfastShare*100).toFixed(1)}% · 其余均分`,`Breakfast ${+(week.breakfastShare*100).toFixed(1)}% · Share the rest`) :
+          lang(`均分 · 每餐约 ${Math.round(target[0]/perDay)} 千卡`,`Equal · ~${Math.round(target[0]/perDay)} kcal each`)}</small>
+      </div>
       <section class="week-totals" aria-live="polite">
         <h3>${dishWeek.dailyNote()}</h3>
-        <dl>${dishWeek.nutrients().map((label,i) => `<div><dt>${label}</dt><dd>${Math.round(daily[i])}<small>${values[i].split(" ")[1]}</small></dd></div>`).join("")}</dl>
+        <dl>${dishWeek.nutrients().map((label,i) => `<div><dt>${label}</dt><dd>${Math.round(daily[i])}<small>${values[i].split(" ")[1]}</small></dd>${auto ? `<small>${i===4 ? lang("净重","Raw wt.") : lang("目标 ","Goal ")+Math.round(target[i])}</small>` : ""}</div>`).join("")}</dl>
       </section>
-      <div class="week-cards">${meals.map((meal,i) => `
+      <div class="week-rotate">
+        <strong aria-live="polite"><small>0${plan+1} / 0${dishWeek.themes().length}</small>${dishWeek.themes()[plan]}</strong>
+        <button class="plain" data-action="week-shuffle">${icon("refresh")}${lang("换一周","New week")}</button>
+      </div>
+      <div class="week-cards" style="--boxes:${meals.length}">${meals.map((meal,i) => `
         <button data-action="week-meal" data-id="${i}">
           <img src="${img(meal.id)}" alt=""><strong>${meal.name}</strong>
           <span>${dishWeek.amounts(meal.macros)[0]}<span>${lang("蛋白质 ","")}${dishWeek.amounts(meal.macros)[1]}${lang(""," protein")}</span></span>
         </button>`).join("")}
       </div>
-      <table class="week-grid">
-        <thead><tr><th>${lang("日期","Day")}</th>${dishWeek.times().map(label => `<th>${label}</th>`).join("")}<th>${lang("对调","Swap")}</th></tr></thead>
-        <tbody>${days.map((day,i) => `<tr><th scope="row">${day.label}</th>${day.meals.map(m =>
-          `<td><button data-action="week-meal" data-id="${meals.indexOf(m)}">${m.short}</button></td>`).join("")}
-          <td><button class="round" data-action="week-swap" data-id="${i}" aria-label="${day.label} · ${swap}" title="${swap}">${icon("swap")}</button></td></tr>`).join("")}</tbody>
+      <table class="week-grid ${perDay>3?"many-meals":""}">
+        <thead><tr><th>${lang("日期","Day")}</th>${times.map(label => `<th>${label}</th>`).join("")}${canSwap ? `<th>${lang("对调","Swap")}</th>` : ""}</tr></thead>
+        <tbody>${days.map((day,i) => `<tr><th scope="row">${day.label}</th>${day.meals.map((m,j) =>
+          `<td data-slot="${times[j]}"><button data-action="week-meal" data-id="${meals.indexOf(m)}">${m.short}</button></td>`).join("")}
+          ${canSwap ? `<td><button class="round" data-action="week-swap" data-id="${i}" aria-label="${day.label} · ${swap}" title="${swap}">${icon("swap")}</button></td>` : ""}</tr>`).join("")}</tbody>
       </table>
-      <p class="hint">${lang("点菜名看批量做法。每份含蛋白质、主食、脂肪和蔬菜。营养按原料估算，请根据体重、训练量和目标调整。","Tap a meal for batch instructions. Each includes protein, carbs, fat and vegetables. Estimates use ingredient weights. Adjust for your weight, training and goals.")}</p>
+      <p class="hint">${lang("点菜名查看批量做法。餐表营养按食材用量估算，与目标可能略有差异。配图仅供参考。","Tap a meal for batch instructions. Estimates use actual ingredient amounts and may differ from targets. Images are illustrative.")}</p>
       <p class="hint">${weekLink("https://fdc.nal.usda.gov/download-datasets/","USDA FoodData Central")} · ${weekLink("https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/",lang("NIH 运动营养参考","NIH sports nutrition"))}</p>`;
   }
-function weekPrep(week, expanded) {
-    return `<div class="week-intro"><h3>${lang(`3 套餐，每套做 ${week.batch} 份`,`3 meals, ${week.batch} servings each`)}</h3>
-      <p>${dishWeek.instructions()}</p></div>
-      <p class="hint">${dishWeek.weightNote()}</p>
+  function weekPrep(week, expanded) {
+    return `<div class="week-intro"><h3>${lang(`${week.meals.length} 款 · 共 ${week.totalBoxes} 份`,`${dishLanguage.count(week.meals.length,"recipe")} · ${serves(week.totalBoxes)}`)}</h3>
+      <p>${dishWeek.instructions(week)}</p></div>
+      <p class="hint">${dishWeek.weightNote(week)}</p>
       ${week.meals.map((m,i) => `<details class="week-recipe" data-index="${i}" ${expanded.includes(i) ? "open" : ""}>
-        <summary><img src="${img(m.id)}" alt=""><span><b>${m.name}</b><small>${m.subtitle}</small></span>${icon("chevron")}</summary>
+        <summary><img src="${img(m.id)}" alt=""><span><b>${m.name}</b><small>${serves(m.serves)} · ${m.subtitle}</small></span>${icon("chevron")}</summary>
         <div class="week-detail">
           <p>${lang("每份","Per serving")} · ${dishWeek.amounts(m.macros).map((v,j) => (j ? dishWeek.nutrients()[j]+" " : "") + v).join(" · ")}</p>
-          <table><thead><tr><th>${t("食材")}</th><th>${lang("每份","Each")}</th><th>${lang(`整批 ${week.batch} 份`,`Batch of ${week.batch}`)}</th></tr></thead>
-            <tbody>${m.rows.map(row => `<tr><td>${t(row.name)}</td><td>${quantity(row)}</td><td>${quantity({...row,amount:row.amount*week.batch})}</td></tr>`).join("")}</tbody>
+          <table><thead><tr><th>${t("食材")}</th><th>${lang("每份","Each")}</th><th>${lang(`整批 ${m.serves} 份`,`Batch of ${m.serves}`)}</th></tr></thead>
+            <tbody>${m.rows.map(row => `<tr><td>${t(row.name)}</td><td>${quantity(row)}</td><td>${quantity({...row,amount:row.amount*m.serves})}</td></tr>`).join("")}</tbody>
           </table>
           <ol>${m.steps.map(step => `<li>${step}</li>`).join("")}</ol>
           <p class="hint">${m.tip}</p>
@@ -880,12 +1006,13 @@ function weekPrep(week, expanded) {
   }
   function showWeek(tab = weekTab, index) {
     const week = dishWeek.build(weekSettings);
+    weekIngredients = week.rows.map(row => row.name);
     const same = weekDialog.open && tab === weekTab && index === undefined;
     const scroll = same ? weekDialog.querySelector(".panel-body").scrollTop : 0;
     const expanded = same ? [...weekDialog.querySelectorAll("details[open]")].map(d => +d.dataset.index) :
       index !== undefined ? [index] : [];
     weekTab = tab;
-    const tabs = {days:lang("五日餐表","5-day plan"), prep:lang("批量备餐","Batch prep"), shopping:lang("整周食材","Groceries")};
+    const tabs = {days:lang(`${week.dayCount} 日餐表`,`${week.dayCount}-day plan`), prep:lang("批量备餐","Batch prep"), shopping:lang("整周食材","Groceries")};
     const shopping = tab === "shopping";
     const lists = shopping && weekLists(week);
     const active = weekDialog.contains(document.activeElement) ? document.activeElement.dataset : null;
@@ -893,7 +1020,7 @@ function weekPrep(week, expanded) {
       <small>${week.caption}</small></div>${close("工作餐")}</div>
       <div class="tabs">${Object.entries(tabs).map(([key,label]) => `<button data-action="week-tab" data-tab="${key}" aria-pressed="${tab===key}">${label}</button>`).join("")}</div>
       <div class="panel-body">
-        ${shopping ? `<p class="hint">${dishWeek.weightNote()}</p>${shoppingList(lists,true)}
+        ${shopping ? `<p class="hint">${dishWeek.weightNote(week)}</p>${shoppingList(lists,true)}
           ${lists.have.some(row => row.marked) ? `<button class="plain" data-action="week-reset">${lang("清除本周已购标记","Reset purchase checks")}</button>` : ""}`
           : tab === "prep" ? weekPrep(week,expanded) : weekOverview(week)}
       </div>
@@ -990,7 +1117,7 @@ function weekPrep(week, expanded) {
   async function copyShopping(button) {
     const week = weekDialog.open ? dishWeek.build(weekSettings) : null;
     const {need, have, optional} = week ? weekLists(week) : listsFor(selected);
-    const lines = week ? [dishWeek.title(),week.caption,dishWeek.weightNote()] :
+    const lines = week ? [dishWeek.title(),week.caption,dishWeek.weightNote(week)] :
       [t("我的菜单"), ...selected.map(x => t(byId.get(x.id).name) + " · " + serves(x.serves))];
     for (const [group, title] of [[need,"需要补买"], [have,week ? "已有食材 · 本周用量" : "已有食材 · 本桌用量"], [optional,"可选配料"]]) {
       if (group.length) lines.push("", t(title));
@@ -1094,7 +1221,12 @@ function weekPrep(week, expanded) {
       case "workweek": openWeek(); break;
       case "week-tab": showWeek(button.dataset.tab); break;
       case "week-meal": showWeek("prep", id); break;
-      case "week-size": changeWeek({size:id}); break;
+      case "week-size": changeWeek({size:id,auto:null,legacy:false}); break;
+      case "week-auto": showProfile(); break;
+      case "week-shuffle":
+        changeWeek({plan:(weekSettings.plan+1)%dishWeek.themes().length,legacy:false});
+        weekDialog.querySelector('[data-action="week-shuffle"]').focus({preventScroll:true});
+        break;
       case "week-swap": changeWeek({swaps:weekSettings.swaps ^ (1 << id)}); break;
       case "week-export": openWeekExport({days:"menu", prep:"steps", shopping:"list"}[weekTab]); break;
       case "week-reset": weekBought.clear(); saveWeek(); showWeek(); break;
@@ -1166,7 +1298,7 @@ function weekPrep(week, expanded) {
     }
   });
 
-  for (const dialog of [recipe, panel, weekDialog, stockDialog, $("#share"), $("#photo-view")]) {
+  for (const dialog of [recipe, panel, weekDialog, profileDialog, stockDialog, $("#share"), $("#photo-view")]) {
     dialog.addEventListener("click", e => {
       if (e.target !== dialog) return;
       const rect = dialog.getBoundingClientRect();
@@ -1205,6 +1337,7 @@ function weekPrep(week, expanded) {
     }
     if (recipe.open) showRecipe();
     if (weekDialog.open) showWeek();
+    if (profileDialog.open) showProfile();
     if (stockDialog.open) {
       // Preserve in-progress number input, including temporarily invalid values.
       const inputs = new Map([...$("#stock-picked").querySelectorAll("input")].map(el => [el.dataset.qty, el]));
