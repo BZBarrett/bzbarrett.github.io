@@ -18,7 +18,7 @@ const dishExport = (() => {
     } catch { return null; }
   }
 
-  async function render(items, people, active = () => true) {
+  async function render(items, people, active = () => true, week = null) {
     const pages = [];
     const count = Math.ceil(items.length / 9);
     const west = items.every(d => d.cuisine === "西餐");
@@ -57,6 +57,50 @@ const dishExport = (() => {
       ctx.clip();
       ctx.drawImage(image, x+(w-image.width*scale)/2, y+(h-image.height*scale)/2, image.width*scale, image.height*scale);
       ctx.restore();
+    }
+
+    if (week) {
+      const green = "#254836", cream = "#fff9e9", sage = "#e9efe2", muted = "#635c4c";
+      const photos = await Promise.all(items.map(d => photo(d.id)));
+      if (!active()) return [];
+      box(0,0,width,height,0,"#fbf8ef");
+      box(0,0,width,476,0,green);
+      text("B A R R E T T ’ S    K I T C H E N",80,75,29,"#ffdfaa",700,"Georgia","left",600);
+      text(dishWeek.title(),76,177,86,cream,880,serif,"left",700);
+      text(week.caption,width-80,182,35,cream,530,sans,"right");
+      text(dishWeek.dailyNote(),80,316,34,"#ffdfaa",300,sans,"left",600);
+      const values = dishWeek.amounts(week.daily);
+      dishWeek.nutrients().forEach((label,i) => {
+        const x = 512 + i*218;
+        text(label,x,304,29,"#d9e6d8",200,sans,"center");
+        text(values[i],x,367,43,cream,208,sans,"center",650);
+      });
+      items.forEach((m,i) => {
+        const x = 80+i*484;
+        dishPhoto(photos[i],x,526,456,456,28);
+        text(m.name,x+228,1048,37,green,450,sans,"center",700);
+        text(dishWeek.amounts(m.macros)[0]+"  ·  "+lang("蛋白质 ","")+Math.round(m.macros[1])+lang(" 克"," g protein"),x+228,1110,30,muted,446,sans,"center");
+      });
+      const columns = [181,488,886,1300];
+      box(80,1190,width-160,98,18,green);
+      [lang("日期","Day"),...dishWeek.times()].forEach((name,i) => text(name,columns[i],1239,36,cream,360,sans,"center",600));
+      week.days.forEach(({label,meals},i) => {
+        const y = 1288 + i*122;
+        if (i%2 === 0) box(80,y,width-160,122,10,sage);
+        text(label,columns[0],y+61,38,green,156,sans,"center",650);
+        meals.forEach((m,j) => text(m.short,columns[j+1],y+61,36,"#342e24",375,sans,"center"));
+      });
+      text(lang(`每套做 ${week.batch} 份  ·  燕麦和糙米按干重，肉和蔬果按生净重，熟豆沥干后称重。`,
+        `${week.batch} servings of each meal  ·  Weigh grains dry, meat and produce raw, and beans cooked and drained.`),
+        80,1987,33,green,width-160,sans,"left",600);
+      text(lang("营养为每人估算值，请根据体重、训练量和目标调整。","Estimates per person. Adjust portions to your weight, training and goals."),80,2065,32,muted,width-160);
+      box(80,2130,width-160,2,0,"#d6cebb");
+      text("USDA FoodData Central    /    SR Legacy",80,2184,27,muted,950);
+      text(date,width-80,2184,30,muted,420,"Georgia","right");
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", .94));
+      if (!blob) throw new Error("无法生成餐表图片");
+      canvas.width = canvas.height = 1;
+      return [new File([blob],`Barrett-${dishWeek.title()}.jpg`,{type:"image/jpeg"})];
     }
 
     for (let p = 0; p < count; p++) {
@@ -142,13 +186,13 @@ const dishExport = (() => {
     get steps() { return t("制作步骤"); },
     get all() { return t("完整菜单"); }
   };
-  async function sheets(kind, items, people, lists, active) {
+  async function sheets(kind, items, people, lists, active, week) {
     const result = [];
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
-    const accent = items.every(d => d.cuisine === "西餐") ? "#395537" : "#98291f";
+    const accent = week || items.every(d => d.cuisine === "西餐") ? "#395537" : "#98291f";
     const ink = "#30241c", muted = "#736355";
     const bottom = height - 140;
     const line = (s, x, y, size, color = ink, max = width-200, weight = 500, align = "left", font = sans) => {
@@ -190,16 +234,16 @@ const dishExport = (() => {
     }
     async function finish() {
       rule(height-102);
-      line(titles[kind]+"    /    "+lang(people+" 人桌","Table for "+people),92,height-54,30,muted);
+      line(titles[kind]+"    /    "+(week ? week.caption : lang(people+" 人桌","Table for "+people)),92,height-54,30,muted);
       line(pad(result.length+1),width-92,height-54,38,accent,320,600,"right","Georgia");
       const blob = await new Promise(resolve => canvas.toBlob(resolve,"image/jpeg",.94));
       if (!blob) throw new Error("生成图片失败");
       result.push(new File([blob],`Barrett-${titles[kind]}-${pad(result.length+1)}.jpg`,{type:"image/jpeg"}));
     }
     if (kind === "steps") {
-      for (const source of items) {
-        const d = recipe(source);
-        const steps = dishPlanner.directions(d.steps);
+      for (const source of week ? dishWeek.cookingSheets(week) : items) {
+        const d = week ? source : recipe(source);
+        const steps = week ? d.steps : dishPlanner.directions(d.steps);
         const start = continued => page(d.name,serves(d.serves)+"   /   "+(continued ? t("接上页") : steps.length + lang(" 步"," steps")));
         start(false);
         const blocks = steps.map((s,i) => {
@@ -240,8 +284,14 @@ const dishExport = (() => {
       }
     } else {
       const groups = [[lists.need, "需要补买"]];
-      if (kind === "list") groups.push([lists.have,"已有食材 · 本桌用量"],[lists.optional,"可选配料"]);
-      const start = () => page(titles[kind],lang(`${items.length} 道菜   /   ${people} 人`, `${dishes(items.length)}   /   For ${people}`));
+      if (kind === "list") groups.push([lists.have,week ? "已有食材 · 本周用量" : "已有食材 · 本桌用量"],[lists.optional,"可选配料"]);
+      const start = () => {
+        page(titles[kind],week ? week.caption : lang(`${items.length} 道菜   /   ${people} 人`, `${dishes(items.length)}   /   For ${people}`));
+        if (week) {
+          line(lang("选脱脂原味希腊酸奶、去皮鸡胸、九成瘦牛肉末和大鸡蛋。白豆按沥干重。","Nonfat plain Greek yogurt, skinless chicken, 90% lean beef, large eggs and drained beans."),92,y,33,muted);
+          y += 45;
+        }
+      };
       start();
       const formatAmount = (row, buy) => amount(dishPlanner.amount(row, buy));
       for (const [rows, label] of groups) {
@@ -249,7 +299,7 @@ const dishExport = (() => {
         const buying = rows === lists.need;
         const heading = () => {
           line(t(label)+"   ·   "+rows.length+lang(" 种",""),92,y+28,44,accent,1190,650);
-          y += 86;
+          y += week ? 71 : 86;
         };
         if (y+220 > bottom) { await finish(); start(); }
         heading();
@@ -258,35 +308,36 @@ const dishExport = (() => {
           if (kind !== "buy" && buying && row.used) notes.push(lang("总需 ","Total ")+formatAmount({...row,amount:row.total})+lang("，已备 ",", on hand ")+formatAmount({...row,amount:row.used}));
           if (row.frying && rows !== lists.optional) notes.push(t("含备炸油"));
           if (row.marked) notes.push(t("已购齐"));
-          const rowH = notes.length ? 137 : 93;
+          const rowH = (week ? 69 : 93) + (notes.length ? 44 : 0);
           if (y+rowH > bottom) { await finish(); start(); heading(); }
+          const center = y + (week ? 34 : 45);
           if (buying) {
             ctx.strokeStyle = "#bba98f";
             ctx.lineWidth = 3;
-            ctx.strokeRect(99,y+27,36,36);
+            ctx.strokeRect(99,center-18,36,36);
           }
-          line(t(row.name),buying ? 168 : 99,y+45,43,ink,810);
-          line(formatAmount(row,buying),width-100,y+45,43,accent,500,600,"right");
-          if (notes.length) line(notes.join("   ·   "),buying ? 168 : 99,y+101,32,muted);
+          line(t(row.name),buying ? 168 : 99,center,week ? 38 : 43,ink,810);
+          line(formatAmount(row,buying),width-100,center,week ? 38 : 43,accent,500,600,"right");
+          if (notes.length) line(notes.join("   ·   "),buying ? 168 : 99,center+(week ? 49 : 56),32,muted);
           y += rowH;
           rule(y);
         }
-        y += 38;
+        y += week ? 16 : 38;
       }
-      if (y === 330) line(t("必需食材已备齐"),92,y+48,48,accent);
+      if (!groups.some(([rows]) => rows.length)) line(t("必需食材已备齐"),92,y+48,48,accent);
       await finish();
     }
     canvas.width = canvas.height = 1;
     return result;
   }
 
-  async function documentPages(kind, items, people, lists, active = () => true) {
-    if (kind === "menu") return render(items,people,active);
-    if (kind !== "all") return sheets(kind,items,people,lists,active);
-    const pages = await render(items,people,active);
+  async function documentPages(kind, items, people, lists, active = () => true, week = null) {
+    if (kind === "menu") return render(items,people,active,week);
+    if (kind !== "all") return sheets(kind,items,people,lists,active,week);
+    const pages = await render(items,people,active,week);
     for (const section of ["list","steps"]) {
       if (!active()) return [];
-      pages.push(...await sheets(section,items,people,lists,active));
+      pages.push(...await sheets(section,items,people,lists,active,week));
     }
     return pages;
   }

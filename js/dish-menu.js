@@ -66,6 +66,7 @@
   const key = "barrett.dish-menu.v1";
   const pantryKey = "barrett.pantry.v1";
   const icons = {
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/>',
     fridge: '<rect x="5" y="2" width="14" height="19" rx="3"/><path d="M5 10h14M9 6v1m0 6v3m-2 5v1m10-1v1"/>',
     share: '<path d="M12 15V2m-5 5 5-5 5 5M5 10H3v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9h-2"/>',
     download: '<path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/>',
@@ -156,7 +157,7 @@
   const clock = d => !d.mins ? "" : `<span class="time">${icon("clock")}${time(d.mins)}</span>`;
   const close = label => `${languageButton()}<button class="round close" data-action="close" aria-label="${t("关闭" + label)}">${icon("close")}</button>`;
   const stepper = (type, n, label = "用餐人数", id = 0) => {
-    const guests = type === "people" || type === "plan";
+    const guests = type === "people" || type === "plan" || type === "week";
     const value = guests ? lang(n + " 人", dishLanguage.count(n, "guest")) : lang(n + " 人份", "For " + n);
     return `
     <div class="stepper" role="group" aria-label="${t(label)}">
@@ -217,11 +218,13 @@
       }
       for (const name of dishPlanner.ingredients(d)) counts.set(name, (counts.get(name) || 0) + 1);
     }
+    for (const name of dishWeek.names) stockUnits.set(name, dishWeek.unit(name));
+    counts.set("燕麦片", (counts.get("燕麦片") || 0) + 1);
     for (const [name] of [...counts].sort((a, b) => b[1] - a[1])) {
       const group = /高汤|酱|淀粉|粉丝|面粉|面包糠/.test(name) ? "干货与其他" :
         /肉|猪|鸡|牛排|牛肩|牛肋|牛里|腿|肋排|蛋$|豆腐|培根/.test(name) ? "肉蛋与豆制品" :
         /虾|鱼|花甲|扇贝/.test(name) ? "鱼虾海鲜" :
-        /米饭|米$|红薯$|土豆$|面$|粉$|法棍|吐司|汤圆|面团|藜麦/.test(name) ? "主食与谷物" :
+        /米饭|米$|红薯$|土豆$|面$|粉$|法棍|吐司|汤圆|面团|藜麦|燕麦/.test(name) ? "主食与谷物" :
         /奶|乳|巧克力|饼干|可可|咖啡|吉利丁|芝麻|核桃|松子|腰果|花生|酒酿/.test(name) ? "乳品与烘焙" :
         /菜|葱|黄瓜|南瓜|柠檬|番茄|西芹|菇|木耳|豆|椒|荠|笋|茄|薯|蔬|萝卜|蒜苗|葫芦|芥蓝|罗勒|橄榄|葡萄$|果|草莓|覆盆子|玉米/.test(name) ? "蔬菜水果" : "干货与其他";
       if (!groups.has(group)) groups.set(group, []);
@@ -249,6 +252,7 @@
     renderGrid();
     if (panel.open && view === "list") showBasket("list");
     if (panel.open && view === "plan") showPlan();
+    if (weekDialog.open) showWeek();
   }
 
   function pantryChanged(inventoryChanged = true) {
@@ -256,7 +260,7 @@
       bought.clear();
       save();
     }
-    filterPantry = true;
+    if (!weekDialog.open) filterPantry = true;
     savePantry();
     if (stockDialog.open) stockDirty = true;
     else refreshPantry();
@@ -270,7 +274,8 @@
 
   function stockOptions() {
     const query = normalize($("#stock-search").value.trim());
-    $("#stock-options").innerHTML = [...pantryGroups].map(([label, names]) => {
+    const groups = weekDialog.open ? [[lang("本周食材","Weekly ingredients"),dishWeek.names]] : [...pantryGroups];
+    $("#stock-options").innerHTML = groups.map(([label, names]) => {
       const hits = names.filter(name => normalize(dishLanguage.index(name)).includes(query));
       return hits.length ? `<h3>${t(label)}</h3><div>${hits.map(name => `
         <button class="chip" data-action="stock-toggle" data-food="${name}" aria-pressed="${pantry.has(name)}">${t(name)}</button>`).join("")}</div>` : "";
@@ -292,7 +297,8 @@
     clear.disabled = !pantry.size;
     delete clear.dataset.confirm;
     $("#stock-hint").textContent = (allowShopping ? t("每道最多补买两种。") : t("按整桌用量配餐。")) + t("数量留空视为够用。调料只在填写数量后参与配餐。");
-    if (redraw) $("#stock-picked").innerHTML = [...pantry].reverse().map(name => `
+    const picked = [...pantry].filter(name => !weekDialog.open || dishWeek.names.includes(name));
+    if (redraw) $("#stock-picked").innerHTML = picked.reverse().map(name => `
       <div class="stock-entry">
         <label><span>${t(name)}</span><input type="number" min="0" step="any" inputmode="decimal" data-qty="${name}" aria-label="${t(name)}${lang("库存数量"," in pantry")} (${stockUnit(name)})" value="${amounts.get(name) ?? ""}" placeholder="${t("够用")}">${stockUnit(name)}</label>
         <button data-food="${name}" data-action="stock-toggle" aria-label="${lang("移除","Remove ")}${t(name)}">${icon("close")}</button>
@@ -308,9 +314,15 @@
     const apply = stockDialog.querySelector('[data-action="stock-apply"]');
     apply.disabled = invalid;
     apply.textContent = panel.open && view === "list" ? t("更新清单") : pantry.size ? `${t("筛选菜谱")} · ${count}` : t("查看全部");
+    if (weekDialog.open) {
+      if (!invalid) $("#stock-count").textContent = lang(`已有 ${picked.length} 种`,`${picked.length} on hand`);
+      $("#stock-hint").textContent = lang("只显示本周食材，与日常菜单共用库存。留空视为够用。","Showing this week’s ingredients from your shared pantry. Leave quantities blank if you have enough.");
+      apply.textContent = t("更新清单");
+    }
   }
 
   function openPantry() {
+    stockDialog.classList.toggle("for-week", weekDialog.open);
     $("#stock-search").value = "";
     stockOptions();
     stockSummary();
@@ -663,7 +675,8 @@
     share.querySelector('[data-action="copy-link"]').hidden = kind !== "menu";
     $("#share-hint").textContent = lang("正在排版","Preparing ") + dishExport.titles[kind] + "…";
     try {
-      const images = await dishExport.documentPages(kind,state.items,state.count,state.lists,active);
+      const week = state.week ? dishWeek.build(weekSettings) : null;
+      const images = await dishExport.documentPages(kind,week?.meals || state.items,state.count,state.lists,active,week);
       if (!active()) return;
       state.images = images;
       state.page = Math.min(page, images.length - 1);
@@ -692,7 +705,7 @@
       <div class="panel-head"><h2 id="share-title">${received ? t("分享的菜单") : t("导出与分享")}</h2>${close("分享")}</div>
       <div class="share-kinds" role="group" aria-label="${t("导出内容")}">
         ${Object.entries({menu:"菜单",list:"食材",buy:"补买",steps:"做法",all:"全套"}).map(([value,label]) =>
-          `<button data-action="document" data-kind="${value}" title="${dishExport.titles[value]}" aria-label="${dishExport.titles[value]}">${t(label)}</button>`).join("")}
+          `<button data-action="document" data-kind="${value}" title="${dishExport.titles[value]}" aria-label="${dishExport.titles[value]}">${poster.week && value === "menu" ? lang("餐表","Week") : t(label)}</button>`).join("")}
       </div>
       <div class="panel-body poster-body">
         <img id="poster" alt="" hidden>
@@ -747,6 +760,11 @@
   }
 
   function sharedMenu() {
+    const options = dishWeek.readLink(location.hash);
+    if (options || location.hash === "#week") {
+      openWeek(options);
+      return;
+    }
     const incoming = dishExport.readLink(location.hash, byId);
     if (incoming) openExport(incoming.items,incoming.people,true);
   }
@@ -756,6 +774,145 @@
     if (location.hash.startsWith("#menu=")) history.replaceState(null,"",location.pathname+location.search);
   });
   window.addEventListener("hashchange", sharedMenu);
+
+  const weekDialog = $("#workweek");
+  const weekKey = "barrett.meal-prep.v1";
+  let weekTab = "days", weekSettings = dishWeek.settings(), weekBought = new Map();
+  function saveWeek() {
+    try {
+      localStorage.setItem(weekKey,JSON.stringify({...weekSettings,bought:Object.fromEntries(weekBought)}));
+    } catch { /* The workweek can also be used without storage. */ }
+  }
+  function openWeek(incoming) {
+    let stored;
+    try { stored = JSON.parse(localStorage.getItem(weekKey)); } catch { /* Session only. */ }
+    if (incoming || stored) {
+      weekSettings = dishWeek.settings(incoming || stored);
+      weekBought = new Map(Object.entries(incoming ? {} : stored.bought || {}));
+    }
+    showWeek("days");
+    if (!weekDialog.open) weekDialog.showModal();
+    weekDialog.querySelector(".panel-body").scrollTop = 0;
+  }
+  weekDialog.addEventListener("close", () => {
+    if (location.hash === "#week" || dishWeek.readLink(location.hash)) history.replaceState(null,"",location.pathname+location.search);
+  });
+  function changeWeek(patch) {
+    if (Object.entries(patch).every(([k,v]) => weekSettings[k] === v)) return;
+    weekSettings = dishWeek.settings({...weekSettings,...patch});
+    if (!Object.hasOwn(patch,"swaps")) weekBought.clear();
+    saveWeek();
+    showWeek();
+  }
+  function weekLists(week) {
+    // Purchases cover a specific shortfall. Ignore stale checks after stock changes.
+    const original = dishPlanner.stockList(week.rows,inventory());
+    if (!weekBought.size) return original;
+    const marked = new Set(original.need.filter(r => weekBought.get(r.key) === r.amount).map(r => r.key));
+    return dishPlanner.stockList(week.rows,inventory(),marked);
+  }
+  weekDialog.addEventListener("change", e => {
+    if (!e.target.matches(".shop-row input")) return;
+    const key = e.target.value;
+    if (e.target.checked) {
+      const row = weekLists(dishWeek.build(weekSettings)).need.find(r => r.key === key);
+      if (row) weekBought.set(key,row.amount);
+    } else weekBought.delete(key);
+    saveWeek();
+    showWeek();
+  });
+  function openWeekExport(kind) {
+    releasePoster();
+    const week = dishWeek.build(weekSettings);
+    poster = {week:true, count:week.people, format:"jpg", urls:[], lists:weekLists(week),
+      link:location.origin+location.pathname+dishWeek.hash(week)};
+    showExport(kind);
+  }
+
+  const weekLink = (href,label) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  function weekOverview(week) {
+    const {size,people,days,daily,meals} = week;
+    const swap = lang("对调午餐和晚餐","Swap lunch and dinner");
+    const values = dishWeek.amounts(daily);
+    return `<div class="week-options">${stepper("week",people)}
+      <div class="week-sizes" role="group" aria-label="${lang("每餐份量","Serving size")}">
+        ${dishWeek.labels().map((label,i) => `<button data-action="week-size" data-id="${i}" aria-pressed="${i===size}">${label}</button>`).join("")}
+      </div></div>
+      <section class="week-totals" aria-live="polite">
+        <h3>${dishWeek.dailyNote()}</h3>
+        <dl>${dishWeek.nutrients().map((label,i) => `<div><dt>${label}</dt><dd>${Math.round(daily[i])}<small>${values[i].split(" ")[1]}</small></dd></div>`).join("")}</dl>
+      </section>
+      <div class="week-cards">${meals.map((meal,i) => `
+        <button data-action="week-meal" data-id="${i}">
+          <img src="${img(meal.id)}" alt=""><strong>${meal.name}</strong>
+          <span>${dishWeek.amounts(meal.macros)[0]}<span>${lang("蛋白质 ","")}${dishWeek.amounts(meal.macros)[1]}${lang(""," protein")}</span></span>
+        </button>`).join("")}
+      </div>
+      <table class="week-grid">
+        <thead><tr><th>${lang("日期","Day")}</th>${dishWeek.times().map(label => `<th>${label}</th>`).join("")}<th>${lang("对调","Swap")}</th></tr></thead>
+        <tbody>${days.map((day,i) => `<tr><th scope="row">${day.label}</th>${day.meals.map(m =>
+          `<td><button data-action="week-meal" data-id="${meals.indexOf(m)}">${m.short}</button></td>`).join("")}
+          <td><button class="round" data-action="week-swap" data-id="${i}" aria-label="${day.label} · ${swap}" title="${swap}">${icon("swap")}</button></td></tr>`).join("")}</tbody>
+      </table>
+      <p class="hint">${lang("点菜名看批量做法。每份含蛋白质、主食、脂肪和蔬菜。营养按原料估算，请根据体重、训练量和目标调整。","Tap a meal for batch instructions. Each includes protein, carbs, fat and vegetables. Estimates use ingredient weights. Adjust for your weight, training and goals.")}</p>
+      <p class="hint">${weekLink("https://fdc.nal.usda.gov/download-datasets/","USDA FoodData Central")} · ${weekLink("https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/",lang("NIH 运动营养参考","NIH sports nutrition"))}</p>`;
+  }
+function weekPrep(week, expanded) {
+    return `<div class="week-intro"><h3>${lang(`3 套餐，每套做 ${week.batch} 份`,`3 meals, ${week.batch} servings each`)}</h3>
+      <p>${dishWeek.instructions()}</p></div>
+      <p class="hint">${dishWeek.weightNote()}</p>
+      ${week.meals.map((m,i) => `<details class="week-recipe" data-index="${i}" ${expanded.includes(i) ? "open" : ""}>
+        <summary><img src="${img(m.id)}" alt=""><span><b>${m.name}</b><small>${m.subtitle}</small></span>${icon("chevron")}</summary>
+        <div class="week-detail">
+          <p>${lang("每份","Per serving")} · ${dishWeek.amounts(m.macros).map((v,j) => (j ? dishWeek.nutrients()[j]+" " : "") + v).join(" · ")}</p>
+          <table><thead><tr><th>${t("食材")}</th><th>${lang("每份","Each")}</th><th>${lang(`整批 ${week.batch} 份`,`Batch of ${week.batch}`)}</th></tr></thead>
+            <tbody>${m.rows.map(row => `<tr><td>${t(row.name)}</td><td>${quantity(row)}</td><td>${quantity({...row,amount:row.amount*week.batch})}</td></tr>`).join("")}</tbody>
+          </table>
+          <ol>${m.steps.map(step => `<li>${step}</li>`).join("")}</ol>
+          <p class="hint">${m.tip}</p>
+        </div></details>`).join("")}
+      <section class="week-storage"><h3>${lang("分装、通勤与复热","Pack, transport & reheat")}</h3>
+        <ol>${dishWeek.safety().map(s => `<li>${s}</li>`).join("")}</ol>
+        <p class="hint">${weekLink("https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely",lang("熟食保存","Storing leftovers"))} ·
+        ${weekLink("https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures",lang("安全温度","Cooking temperatures"))} ·
+        ${weekLink("https://www.gov.uk/government/publications/home-food-fact-checker/home-food-fact-checker#rice",lang("米饭保存","Rice safety"))}</p>
+      </section>`;
+  }
+  function showWeek(tab = weekTab, index) {
+    const week = dishWeek.build(weekSettings);
+    const same = weekDialog.open && tab === weekTab && index === undefined;
+    const scroll = same ? weekDialog.querySelector(".panel-body").scrollTop : 0;
+    const expanded = same ? [...weekDialog.querySelectorAll("details[open]")].map(d => +d.dataset.index) :
+      index !== undefined ? [index] : [];
+    weekTab = tab;
+    const tabs = {days:lang("五日餐表","5-day plan"), prep:lang("批量备餐","Batch prep"), shopping:lang("整周食材","Groceries")};
+    const shopping = tab === "shopping";
+    const lists = shopping && weekLists(week);
+    const active = weekDialog.contains(document.activeElement) ? document.activeElement.dataset : null;
+    weekDialog.innerHTML = `<div class="panel-head"><div><h2 id="week-title">${dishWeek.title()}</h2>
+      <small>${week.caption}</small></div>${close("工作餐")}</div>
+      <div class="tabs">${Object.entries(tabs).map(([key,label]) => `<button data-action="week-tab" data-tab="${key}" aria-pressed="${tab===key}">${label}</button>`).join("")}</div>
+      <div class="panel-body">
+        ${shopping ? `<p class="hint">${dishWeek.weightNote()}</p>${shoppingList(lists,true)}
+          ${lists.have.some(row => row.marked) ? `<button class="plain" data-action="week-reset">${lang("清除本周已购标记","Reset purchase checks")}</button>` : ""}`
+          : tab === "prep" ? weekPrep(week,expanded) : weekOverview(week)}
+      </div>
+      <div class="panel-foot split-actions">
+        <button class="secondary" data-action="week-export">${icon("share")}${t("导出分享")}</button>
+        ${shopping ? `<button class="primary" data-action="copy">${icon("copy")}${t("复制食材清单")}</button>` :
+          `<button class="primary" data-action="week-tab" data-tab="${tab==="days"?"prep":"shopping"}">${tab==="days"?tabs.prep:tabs.shopping}${icon("arrow")}</button>`}
+      </div>`;
+    const body = weekDialog.querySelector(".panel-body");
+    body.scrollTop = scroll;
+    if (index !== undefined) {
+      const target = body.querySelector("details[open]");
+      body.scrollTop = target.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+      target.querySelector("summary").focus({preventScroll:true});
+    } else if (active?.action === "week-tab" || active?.action === "week-size" || active?.action === "week-swap") {
+      const selector = active.action === "week-tab" ? `[data-tab="${tab}"]` : `[data-action="${active.action}"][data-id="${active.id}"]`;
+      weekDialog.querySelector(selector)?.focus({preventScroll:true});
+    }
+  }
 
   function menuRows() {
     return `<p class="hint">${t("每道菜可以单独调整份量。多人分享时，同类菜可分摊人数。")}</p><div class="menu-list">${selected.map(({id, serves}) => {
@@ -768,8 +925,8 @@
     }).join("")}</div><div class="clear"><button class="plain" data-action="clear">${t("清空菜单")}</button></div>`;
   }
 
-  function shoppingList() {
-    const {need, have, optional} = listsFor(selected);
+  function shoppingList(lists = listsFor(selected), weekly = false) {
+    const {need, have, optional} = lists;
     const section = (title, group, kind) => {
       if (!group.length) return "";
       return `<section class="supply-group ${kind}"><h3>${t(title)} · ${group.length}</h3>${group.map(row => {
@@ -791,10 +948,10 @@
     };
     return `<div class="stock-count"><span id="progress">${need.length ? lang("还需补买 " + need.length + " 种", dishLanguage.count(need.length, "item") + " to buy") : t("必需食材已齐")}</span>
       <button class="plain" data-action="pantry">${icon("fridge")}${t("编辑库存")}</button></div>
-      <p class="hint">${t("按整桌合计后扣除库存。勾选已买齐的项目会移至已有清单，不改变家中库存。")}</p>
+      <p class="hint">${weekly ? lang("已扣除家中库存。勾选后标为本周已购，不改动库存。","Pantry quantities are deducted. Checking a purchase only marks it for this plan.") : t("按整桌合计后扣除库存。勾选已买齐的项目会移至已有清单，不改变家中库存。")}</p>
       ${need.length ? `<button class="secondary export-needed" data-action="buy-export">${icon("share")}${t("只导出补买清单")}</button>` : ""}
       ${section("需要补买",need,"need")}
-      ${section("已有食材 · 本桌用量",have,"have")}
+      ${section(weekly ? "已有食材 · 本周用量" : "已有食材 · 本桌用量",have,"have")}
       ${section("可选配料 · 不计入补买",optional,"optional")}`;
   }
 
@@ -831,9 +988,11 @@
   });
 
   async function copyShopping(button) {
-    const {need, have, optional} = listsFor(selected);
-    const lines = [t("我的菜单"), ...selected.map(x => t(byId.get(x.id).name) + " · " + serves(x.serves))];
-    for (const [group, title] of [[need,"需要补买"], [have,"已有食材 · 本桌用量"], [optional,"可选配料"]]) {
+    const week = weekDialog.open ? dishWeek.build(weekSettings) : null;
+    const {need, have, optional} = week ? weekLists(week) : listsFor(selected);
+    const lines = week ? [dishWeek.title(),week.caption,dishWeek.weightNote()] :
+      [t("我的菜单"), ...selected.map(x => t(byId.get(x.id).name) + " · " + serves(x.serves))];
+    for (const [group, title] of [[need,"需要补买"], [have,week ? "已有食材 · 本周用量" : "已有食材 · 本桌用量"], [optional,"可选配料"]]) {
       if (group.length) lines.push("", t(title));
       for (const r of group) lines.push((group === need ? "☐ " : "· ") + t(r.name) + "  " + quantity(r, group === need));
     }
@@ -853,10 +1012,11 @@
   }
   function changeAmount(button) {
     const {field, id, diff} = button.dataset;
-    const value = field === "plan" ? guests : field === "recipe" ? portions :
+    const value = field === "week" ? weekSettings.people : field === "plan" ? guests : field === "recipe" ? portions :
       field === "item" ? isPicked(+id).serves : people;
     const n = value + Number(diff);
     if (!valid(n)) return;
+    if (field === "week") changeWeek({people:n});
     if (field === "people") { people = n; sync(); if (pantry.size) { pantryBar(); renderGrid(); } }
     if (field === "plan") { guests = n; showPlan(); }
     if (field === "recipe") { portions = n; showRecipe(); }
@@ -891,6 +1051,7 @@
       case "quick-food":
       case "stock-toggle": {
         const name = button.dataset.food;
+        if (weekDialog.open && !pantry.size) filterPantry = false;
         if (pantry.has(name)) { pantry.delete(name); amounts.delete(name); }
         else pantry.add(name);
         pantryChanged();
@@ -915,6 +1076,7 @@
       case "pantry-plan":
       case "stock-plan":
       case "stock-apply":
+        if (weekDialog.open) { stockDialog.close(); break; }
         stockDirty = false;
         stockDialog.close();
         $("#search").value = "";
@@ -929,6 +1091,13 @@
         else if (panel.open) panel.close();
         break;
       case "step": changeAmount(button); break;
+      case "workweek": openWeek(); break;
+      case "week-tab": showWeek(button.dataset.tab); break;
+      case "week-meal": showWeek("prep", id); break;
+      case "week-size": changeWeek({size:id}); break;
+      case "week-swap": changeWeek({swaps:weekSettings.swaps ^ (1 << id)}); break;
+      case "week-export": openWeekExport({days:"menu", prep:"steps", shopping:"list"}[weekTab]); break;
+      case "week-reset": weekBought.clear(); saveWeek(); showWeek(); break;
       case "recipe": openRecipe(id); break;
       case "plan": guests = people; showPlan(); break;
       case "preference":
@@ -956,7 +1125,10 @@
       case "list": showBasket("list"); break;
       case "document": renderExport(button.dataset.kind); break;
       case "album": saveToAlbum(); break;
-      case "buy-export": openExport(selected, people, false, "buy"); break;
+      case "buy-export":
+        if (weekDialog.open) openWeekExport("buy");
+        else openExport(selected, people, false, "buy");
+        break;
       case "export":
         if (view === "plan") openExport(draft, guests);
         else openExport(selected, people, false, view === "list" ? "list" : "menu");
@@ -994,7 +1166,7 @@
     }
   });
 
-  for (const dialog of [recipe, panel, stockDialog, $("#share"), $("#photo-view")]) {
+  for (const dialog of [recipe, panel, weekDialog, stockDialog, $("#share"), $("#photo-view")]) {
     dialog.addEventListener("click", e => {
       if (e.target !== dialog) return;
       const rect = dialog.getBoundingClientRect();
@@ -1032,6 +1204,7 @@
       else showBasket(view);
     }
     if (recipe.open) showRecipe();
+    if (weekDialog.open) showWeek();
     if (stockDialog.open) {
       // Preserve in-progress number input, including temporarily invalid values.
       const inputs = new Map([...$("#stock-picked").querySelectorAll("input")].map(el => [el.dataset.qty, el]));

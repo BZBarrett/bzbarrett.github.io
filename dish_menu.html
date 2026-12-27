@@ -9,13 +9,14 @@
   <link rel="icon" href="images/dish-menu/bowl.svg" type="image/svg+xml">
   <link rel="preload" href="images/dish-menu/table.webp" as="image">
   <link rel="preload" href="fonts/dish-menu/ma-shan-zheng.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/dish-menu.css?v=9">
+  <link rel="stylesheet" href="css/dish-menu.css?v=10">
   <script defer src="js/dish-recipes.js?v=2"></script>
   <script defer src="js/dish-planner.js?v=8"></script>
   <script defer src="js/dish-english.js?v=1"></script>
-  <script defer src="js/dish-language.js?v=1"></script>
-  <script defer src="js/dish-export.js?v=3"></script>
-  <script defer src="js/dish-menu.js?v=9"></script>
+  <script defer src="js/dish-language.js?v=2"></script>
+  <script defer src="js/dish-week.js?v=1"></script>
+  <script defer src="js/dish-export.js?v=4"></script>
+  <script defer src="js/dish-menu.js?v=10"></script>
 </head>
 <body>
   <header class="bar">
@@ -41,6 +42,7 @@
       <p>按人数和口味偏好，配一桌家常菜。</p>
       <div class="hero-controls"><div id="guests"></div>
         <button class="light" data-action="plan"><span data-icon="dice"></span>帮我配一桌</button>
+        <button class="week-launch" data-action="workweek"><span data-icon="calendar"></span>一周工作餐</button>
       </div>
     </section>
     <section id="catalog" aria-labelledby="catalog-title">
@@ -59,6 +61,7 @@
   </main>
   <footer class="wrap foot"><span>Barrett 菜单 · 家常菜谱</span><span>配图由 AI 生成，仅供参考。用时含浸泡和腌制，实际用量可按口味调整。</span><a href="#top">回到顶部 ↑</a></footer>
   <dialog id="panel" aria-labelledby="panel-title"></dialog>
+  <dialog id="workweek" aria-labelledby="week-title"></dialog>
   <dialog id="recipe" aria-labelledby="recipe-title"></dialog>
   <dialog id="pantry" aria-labelledby="pantry-title">
     <div class="panel-head">
